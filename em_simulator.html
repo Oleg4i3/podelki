@@ -1863,7 +1863,7 @@
   window.invertSolenoid = invertSolenoid;
   window.invertWire = invertWire;
 
-  rebuildAll();
+  setSource('solenoid');
   return function cleanup() {
     destroyed = true;
     cancelAnimationFrame(frameId);
@@ -3286,7 +3286,7 @@
   window.invertSphere = invertSphere;
   window.invertRod = invertRod;
 
-  rebuildAll();
+  setSource('two');
   return function cleanup() {
     destroyed = true;
     cancelAnimationFrame(frameId);
@@ -4856,7 +4856,7 @@
 
   // ---------- Initialize ----------
   const urlMode = new URLSearchParams(location.search).get('mode');
-  window.setDipoleMode(urlMode === 'single' ? 'single' : 'crossed');
+  window.setDipoleMode(urlMode === 'crossed' ? 'crossed' : 'single');
   applyDim();
   applyViewState();
 
