@@ -3572,9 +3572,12 @@
   const MAX_LIN_SEG = 60000;
   const linPos = new Float32Array(MAX_LIN_SEG * 6);
   const linGeo = new THREE.BufferGeometry();
+  const linCol = new Float32Array(MAX_LIN_SEG * 6);
   linGeo.setAttribute('position', new THREE.BufferAttribute(linPos, 3));
+  linGeo.setAttribute('color', new THREE.BufferAttribute(linCol, 3));
   linGeo.setDrawRange(0, 0);
-  const eLineMat = new THREE.LineBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.82 });
+  const E_BG = [0.973, 0.980, 0.988], E_FG = [0.145, 0.388, 0.922];
+  const eLineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82 });
 
   const eGroupLin = new THREE.Group();
   scene.add(eGroupLin);
@@ -3646,12 +3649,19 @@
             const o = n * 6;
             linPos[o] = exArr[q]; linPos[o + 1] = eyArr[q]; linPos[o + 2] = 0;
             linPos[o + 3] = exArr[q + 1]; linPos[o + 4] = eyArr[q + 1]; linPos[o + 5] = 0;
+            const fa = smoothstep01(R - 0.04, R - 1.50, Math.hypot(exArr[q], eyArr[q]));
+            const fb = smoothstep01(R - 0.04, R - 1.50, Math.hypot(exArr[q + 1], eyArr[q + 1]));
+            for (let ch = 0; ch < 3; ch++) {
+              linCol[o + ch] = E_BG[ch] + (E_FG[ch] - E_BG[ch]) * fa;
+              linCol[o + 3 + ch] = E_BG[ch] + (E_FG[ch] - E_BG[ch]) * fb;
+            }
             n++;
           }
         }
       }
     }
     linGeo.attributes.position.needsUpdate = true;
+    linGeo.attributes.color.needsUpdate = true;
     linGeo.setDrawRange(0, n * 2);
 
     if (showArrows) {
@@ -3672,6 +3682,9 @@
             if (Math.abs(L) > cap || na + 2 > MAX_LIN_A) continue;
             const r = ER0 + (m + (L - v0) / (v1 - v0)) * EDR;
             if (r < 0.9) continue;
+            const wA = smoothstep01(R - 0.04, R - 1.50, r);
+            if (wA <= 0.35) continue;
+            _coneS.setScalar(wA < 0.7 ? (wA - 0.35) / 0.35 : 1);
             const rho = r * s, y = r * c;
             fieldsLinear(rho, y, phase, ampScale);
             const erho = EV.Er * s + EV.Eth * c, ey2 = EV.Er * c - EV.Eth * s, em = Math.hypot(erho, ey2);
@@ -3679,7 +3692,7 @@
             for (const sg of [1, -1]) {
               tmpD.set(sg * erho / em, ey2 / em, 0);
               tmpQ.setFromUnitVectors(UP, tmpD);
-              tmpM.compose(tmpP.set(sg * rho, y, 0), tmpQ, tmpS);
+              tmpM.compose(tmpP.set(sg * rho, y, 0), tmpQ, _coneS);
               mi.setMatrixAt(na++, tmpM);
             }
           }
@@ -4370,31 +4383,88 @@
   })();
 
   // ---------- Generalized 3D Radiation Pattern ----------
-  const patGeo = new THREE.SphereGeometry(1, 56, 36);
+  const patGeo = new THREE.SphereGeometry(1, 72, 48);
   const patBasePos = patGeo.attributes.position.array.slice();
-  const pattern = new THREE.Mesh(
-    patGeo,
-    new THREE.MeshPhysicalMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
-  );
+  patGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(patBasePos.length), 3));
+  const PAT_SCALE = 3.2;
+
+  // Back faces: faint, so the far inner wall is visible through the lobe
+  const patBack = new THREE.Mesh(patGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, color: 0x8a8a8a, side: THREE.BackSide, transparent: true, opacity: 0.30,
+    depthWrite: false
+  }));
+  patBack.renderOrder = 2;
+  // Front faces: lit, shiny, mostly opaque so the 3D form reads clearly
+  const patFront = new THREE.Mesh(patGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.FrontSide, transparent: true, opacity: 0.88,
+    depthWrite: true
+  }));
+  patFront.renderOrder = 3;
+
+  const pattern = new THREE.Group();
+  pattern.add(patBack, patFront);
   pattern.visible = false;
   scene.add(pattern);
 
+  function patRadius(rx, ry) {
+    const norm = 1 + amp2 * amp2;
+    const pVal = norm - (ry * ry + amp2 * amp2 * rx * rx + 2 * amp2 * rx * ry * Math.cos(delta));
+    return PAT_SCALE * Math.max(0, pVal) / norm;
+  }
+  function patPoint(th, ph, out) {
+    const st = Math.sin(th), dx = st * Math.cos(ph), dy = Math.cos(th), dz = st * Math.sin(ph);
+    const r = patRadius(dx, dy);
+    out[0] = dx * r; out[1] = dy * r; out[2] = dz * r;
+  }
+  const _pa = [0, 0, 0], _pb = [0, 0, 0], _pc = [0, 0, 0], _pd = [0, 0, 0];
+  function patRamp(t, out, o) {
+    // deep blue (waist) -> teal -> amber -> red (maximum)
+    const stops = [[0.20, 0.38, 0.85], [0.10, 0.70, 0.75], [0.98, 0.75, 0.15], [0.92, 0.25, 0.20]];
+    const f = Math.min(0.9999, Math.max(0, t)) * 3, i = Math.floor(f), u = f - i;
+    for (let c = 0; c < 3; c++) out[o + c] = stops[i][c] + (stops[i + 1][c] - stops[i][c]) * u;
+  }
+
   function updatePatternGeometry() {
     const pos = patGeo.attributes.position.array;
-    const norm = 1 + amp2 * amp2;
-    const cosD = Math.cos(delta);
+    const nor = patGeo.attributes.normal.array;
+    const col = patGeo.attributes.color.array;
+    const eps = 1e-3;
+    let rMax = 1e-6;
+    for (let i = 0; i < pos.length; i += 3) {
+      const len = Math.hypot(patBasePos[i], patBasePos[i + 1], patBasePos[i + 2]) || 1;
+      rMax = Math.max(rMax, patRadius(patBasePos[i] / len, patBasePos[i + 1] / len));
+    }
     for (let i = 0; i < pos.length; i += 3) {
       const nx = patBasePos[i], ny = patBasePos[i + 1], nz = patBasePos[i + 2];
       const len = Math.hypot(nx, ny, nz) || 1;
-      const rx = nx / len, ry = ny / len;
-      const pVal = norm - (ry * ry + amp2 * amp2 * rx * rx + 2 * amp2 * rx * ry * cosD);
-      const scale = 3.2 * Math.max(0, pVal) / norm;
-      pos[i] = rx * scale;
-      pos[i + 1] = ry * scale;
-      pos[i + 2] = (nz / len) * scale;
+      const dx = nx / len, dy = ny / len, dz = nz / len;
+      const r = patRadius(dx, dy);
+      pos[i] = dx * r; pos[i + 1] = dy * r; pos[i + 2] = dz * r;
+
+      // analytic-ish normal via finite differences on the parametric surface
+      const th = Math.acos(Math.max(-1, Math.min(1, dy))), ph = Math.atan2(dz, dx);
+      patPoint(th + eps, ph, _pa); patPoint(th - eps, ph, _pb);
+      patPoint(th, ph + eps, _pc); patPoint(th, ph - eps, _pd);
+      const tx = _pa[0] - _pb[0], ty = _pa[1] - _pb[1], tz = _pa[2] - _pb[2];
+      const ux = _pc[0] - _pd[0], uy = _pc[1] - _pd[1], uz = _pc[2] - _pd[2];
+      let cx = uy * tz - uz * ty, cy = uz * tx - ux * tz, cz = ux * ty - uy * tx;
+      const cl = Math.hypot(cx, cy, cz);
+      if (cl > 1e-9) { cx /= cl; cy /= cl; cz /= cl; } else { cx = dx; cy = dy; cz = dz; }
+      nor[i] = cx; nor[i + 1] = cy; nor[i + 2] = cz;
+
+      patRamp(r / rMax, col, i);
+      const dk = cx * 0.433 + cy * 0.721 + cz * 0.541;
+      const dt = Math.min(1, Math.max(0, (dk + 0.1) / 0.6));
+      const key = dt * dt * (3 - 2 * dt);
+      const fill = Math.max(0, cx * -0.694 + cy * -0.463 + cz * -0.555);
+      const shade = Math.min(1.1, 0.20 + 0.92 * key + 0.10 * fill);
+      col[i] *= shade; col[i + 1] *= shade; col[i + 2] *= shade;
     }
     patGeo.attributes.position.needsUpdate = true;
-    patGeo.computeVertexNormals();
+    patGeo.attributes.normal.needsUpdate = true;
+    patGeo.attributes.color.needsUpdate = true;
+    patGeo.computeBoundingSphere();
+
   }
 
   // ---------- 3D Probe / Cut along Poynting Direction S ----------
@@ -4707,8 +4777,8 @@
     const multi = (v === 'horiz') || (v === '3d' && !sl);
     linPlanes[1].visible = linPlanes[2].visible = multi;
     linVecMeshes[1].visible = linVecMeshes[2].visible = multi;
-    markGroup.visible = (v === 'vert') || sl;
-    ringGroup.visible = (v !== 'vert');
+    markGroup.visible = sl && $('chk-vec').checked;
+    ringGroup.visible = true;
     ringEquatorOnly = (v === 'horiz') || sl;
     sliceGuides.visible = sl;
     $('chk-slice').disabled = (v !== '3d');
@@ -4839,10 +4909,7 @@
     const show = e.target.checked;
     eGroupLin.visible = e3dLines.visible = show;
   };
-  $('chk-vec').onchange = e => {
-    const show = e.target.checked;
-    vecGroupLin.visible = e3dCones.visible = bCones.visible = show;
-  };
+  $('chk-vec').onchange = () => { applyViewState(); };
   $('chk-b').onchange = e => { bGroup.visible = e.target.checked; };
   $('chk-heat').onchange = e => { heatGroup.visible = e.target.checked; };
   $('chk-slice').onchange = e => { sliceMode = e.target.checked; applyViewState(); };
@@ -4905,16 +4972,18 @@
     const showE = $('chk-e').checked;
     const showArrows = $('chk-vec').checked;
 
-    if (showE || showArrows) {
-      eGroupLin.visible = showE && useExactLinear;
-      vecGroupLin.visible = showArrows && useExactLinear;
-      e3dLines.visible = showE && !useExactLinear;
-      e3dCones.visible = showArrows && !useExactLinear;
+    const showEArrows = showArrows && showE;
+    eGroupLin.visible = showE && useExactLinear;
+    vecGroupLin.visible = showEArrows && useExactLinear;
+    e3dLines.visible = showE && !useExactLinear;
+    e3dCones.visible = showEArrows && !useExactLinear;
+    bCones.visible = showArrows;
 
+    if (showE) {
       if (useExactLinear) {
-        updateLinearE(ampScale, rotZ, showArrows);
+        updateLinearE(ampScale, rotZ, showEArrows);
       } else {
-        update3DEFields(showArrows);
+        update3DEFields(showEArrows);
       }
     }
 
