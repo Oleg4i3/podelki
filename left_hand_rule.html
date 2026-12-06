@@ -495,7 +495,7 @@ function applyMode(){const f=M.rot==='frame',a=M.ac;
 /* ---- динаміка: M = ΣF×r із F = I×B (рамка) або m×B (магніт) ---- */
 function kick(){
   if(M.rot==='magnet'&&!M.ac)return;
-  if(M.ac&&M.two&&M.rot==='magnet'){M.phi=OM*M.t-M.bs*Math.PI/2-Math.asin(G*OM/K);M.w=OM;}   // обертове поле: ротор «захоплюється» полем
+  if(M.ac&&M.two&&M.rot==='magnet'){const I1=Math.sin(OM*M.t),I2=Math.sin(OM*M.t-M.dl),d=Math.sin(M.dl)<-1e-6?-1:1,Bm=Math.max(.3,Math.hypot(I1,I2));M.phi=Math.atan2(I2,I1)+(M.bs<0?Math.PI:0)-d*Math.asin(Math.min(.95,G*OM/(K*Bm)));M.w=d*OM;}   // обертове поле: ротор «захоплюється» полем
   else if(M.ac){const es=M.rot==='frame'?M.bs:-M.bs,c=Math.max(-1,Math.min(1,2*G*OM/(K*es)));M.phi=OM*M.t+es*Math.acos(c);M.w=OM;}   // фазу беремо стійку: ротор «захоплюється» мережею
   else M.w=3*M.bs;}
 let lt5=0;
@@ -508,9 +508,9 @@ function tick5(t){
     else{I=on*(a?Math.sin(OM*M.t):1);Iz=(M.two&&a)?on*Math.sin(OM*M.t-M.dl):0;tau=-K*M.bs*(s*I-Math.cos(M.phi)*Iz);}
     M.w+=h*(tau-G*M.w)/J;M.phi+=h*M.w;}
   M.phi=((M.phi%6.2831853)+6.2831853)%6.2831853;M.I=I;M.Iz=Iz;
-  const aI=Math.abs(I),sg=Math.sign(I)||1,scl=Math.min(1,aI*1.3),cur=f?I:M.bs*I;M.pa+=dt*.35*cur;
+  const aI=Math.abs(I),sg=Math.sign(I)||1,scl=Math.min(1,aI*1.3),cur=I;M.pa+=dt*.35*cur;
   rotG.rotation.y=M.phi;
-  mag.visible=f;mag.position.y=.6;mag.quaternion.setFromAxisAngle(Y,M.bs>0?0:Math.PI);
+  mag.visible=f;mg5.rotation.y=M.bs>0?0:Math.PI;mag.position.y=.6;mag.quaternion.setFromAxisAngle(Y,M.bs>0?0:Math.PI);
   if(f){const P=a?PA:PD;
     fc5.forEach((c,i)=>{const u=(((M.pa+i/12)%1)+1)%1,o=along(P,u);c.position.copy(o.p);c.quaternion.setFromUnitVectors(Y,o.d.multiplyScalar(sg));c.visible=aI>.05;c.scale.setScalar(Math.min(1,u/.08,(1-u)/.08)*scl);});
     const eA=I>0?RED:BLUE,eB=I>0?BLUE:RED,ei=aI>.05?.8*scl:0;
@@ -518,17 +518,17 @@ function tick5(t){
     mRo.emissive.set(eA);mRi.emissive.set(eB);mRo.emissiveIntensity=mRi.emissiveIntensity=ei;
   }else sc5.forEach(o=>{const fa=6.2831853*(M.pa+o.i/10);o.c.position.set(o.x,.95*Math.cos(fa),.95*Math.sin(fa));
     o.c.quaternion.setFromUnitVectors(Y,V(0,-Math.sin(fa),Math.cos(fa)).multiplyScalar(Math.sign(cur)||1));o.c.visible=Math.abs(cur)>.05;o.c.scale.setScalar(Math.min(1,Math.abs(cur)*1.3));});
-  const tw=M.two&&!f&&a,b=M.bs*I,bz=-M.bs*M.Iz,Bm=Math.hypot(b,bz);M.paz+=dt*.35*bz;
+  const tw=M.two&&!f&&a,b=I,bz=-M.Iz,Bm=Math.hypot(b,bz);M.paz+=dt*.35*bz;
   bf5.forEach((x,i)=>{x.position.set(...(tw?P2:P1)[i]);x.visible=!f&&Bm>.05;x.quaternion.setFromUnitVectors(Y,V(b/(Bm||1),0,bz/(Bm||1)));x.scale.setScalar(Math.min(1,.2+.8*Bm));});
   if(tw)scz.forEach(o=>{const fa=6.2831853*(M.paz+o.i/10);o.c.position.set(.95*Math.cos(fa),.95*Math.sin(fa),o.z);o.c.quaternion.setFromUnitVectors(Y,V(-Math.sin(fa),Math.cos(fa),0).multiplyScalar(Math.sign(bz)||1));o.c.visible=Math.abs(bz)>.05;o.c.scale.setScalar(Math.min(1,Math.abs(bz)*1.3));});
   ph.style.display=(!f&&a)?'block':'none';if(!f&&a)drawPh(tw);
   /* полярність джерела */
-  const psrc=f?1:M.bs,sP=psrc*(a?Math.sign(I):1),show=a?aI>.1:true,pos=sP>0;
+  const psrc=1,sP=psrc*(a?Math.sign(I):1),show=a?aI>.1:true,pos=sP>0;
   bp.position.x=pos?.35:-.35;bm.position.x=pos?-.35:.35;
   pR.visible=show&&pos;mL.visible=show&&pos;mR.visible=show&&!pos;pL.visible=show&&!pos;
   /* пара сил */
   const s=Math.sin(M.phi),c=Math.cos(M.phi);
-  const ar=f?[[V(.8*s,0,.8*c),V(0,0,-I*M.bs)],[V(-.8*s,0,-.8*c),V(0,0,I*M.bs)]]:[[V(.7*c,0,-.7*s),V(b,0,bz)],[V(-.7*c,0,.7*s),V(-b,0,-bz)]];
+  const ar=f?[[V(.8*s,0,.8*c),V(0,0,-I*M.bs)],[V(-.8*s,0,-.8*c),V(0,0,I*M.bs)]]:[[V(.7*c,0,-.7*s),V(M.bs*b,0,M.bs*bz)],[V(-.7*c,0,.7*s),V(-M.bs*b,0,-M.bs*bz)]];
   ar.forEach(([p,F],i)=>{const x=fa5[i],m=F.length();x.visible=m>.15;if(x.visible){const d=F.clone().normalize(),k=Math.min(1,.5+.5*m);x.scale.setScalar(k);x.quaternion.setFromUnitVectors(Y,d);x.position.copy(p).addScaledVector(d,.1+.55*k);}});
 }
 /* ---- діаграма «синус + косинус → обертовий вектор» (справа) ---- */
@@ -569,20 +569,20 @@ function txt5(){
   else if(!a){s='Ротор — постійний магніт у нерухомих котушках з постійним струмом: поле стале, магніт лише повертається вздовж нього й, погойдавшись, зупиняється, як стрілка компаса. Щоб крутився, поле треба змінювати — змінним струмом.';
     h='Рожеві стрілки — сили на полюси магніта (N — вздовж B, S — проти), блакитні — поле котушок.';}
   else if(M.two){const dg=Math.round(M.dl*180/Math.PI);
-    s='Дві нерухомі обмотки під прямим кутом (A — вздовж x, B — вздовж z), струми зсунуті по фазі на '+dg+'°. '+(dg===90?'Струми sin і cos у квадратурі: їхні поля складаються у вектор сталої довжини, який обертається з кутовою швидкістю ω — обертове поле. Магніт-ротор просто йде за ним, ніякого поштовху не треба.':(dg===0||dg===180?'Струми співпадають по фазі (або в протифазі) — вектор поля не обертається, а пульсує вздовж прямої; ротор ледве тримає синхронність.':'Вектор поля описує еліпс — поле обертове лише частково; найкраще кругове при зсуві 90°.'));
+    s='Дві нерухомі обмотки під прямим кутом (A — вздовж x, B — вздовж z), струми зсунуті по фазі на '+dg+'°. '+((dg===90||dg===270)?'Струми у квадратурі (зсув '+dg+'°): їхні поля складаються у вектор сталої довжини, який обертається з кутовою швидкістю ω — обертове поле. Магніт-ротор просто йде за ним, ніякого поштовху не треба. '+(dg===90?'Зсув 270° (−90°) обертає поле в протилежний бік.':'Це обертання протилежне до випадку 90°.')+'':(dg===0||dg===180?'Струми співпадають по фазі (або в протифазі) — вектор поля не обертається, а пульсує вздовж прямої; ротор ледве тримає синхронність.':'Вектор поля описує еліпс — поле обертове лише частково; найкраще кругове при зсуві 90° або 270°.'));
     h='Праворуч: проєкції вектора на осі A і B — це миттєві струми. Блакитні стрілки — результуюче поле, рожеві — пара сил на полюсах.';}
   else{s='Ротор-магніт у змінному полі нерухомих котушок: ковзних контактів немає взагалі. Поле B(t) міняє знак, а пара сил на полюсах (N — вздовж B, S — проти) тягне магніт за собою; обертання синхронне з мережею, стартує з поштовху.';
     h='Блакитні стрілки — поле котушок B(t), рожеві — пара сил на полюсах магніта. Обмотка нерухома, тож ні кілець, ні щіток не потрібно.';}
   st.className='ok';st.textContent=(M.on?'':'Живлення вимкнено — ротор лише гальмується тертям. ')+s;hint.textContent=h;}
 function buildP5(){
-  px.innerHTML='<div class="row"><div class="seg" id="r5"><button data-r="frame">Рамка</button><button data-r="magnet">Ротор-магніт</button></div><div class="seg" id="a5"><button data-a="dc">Постійний струм</button><button data-a="ac">Змінний струм</button></div></div><div class="row"><button class="solo" id="p5"></button><button class="solo" id="k5">Розкрутити</button><button class="solo" id="b5">Змінити полюси</button><label class="chk" id="c2"><input type="checkbox" id="x2"> Перпендикулярні обмотки статора</label></div><label class="sl" id="s2"><span style="width:auto">Зсув фаз між обмотками</span><input id="d2" type="range" min="0" max="180" step="5" value="90"><output id="o2">90°</output></label>';
+  px.innerHTML='<div class="row"><div class="seg" id="r5"><button data-r="frame">Рамка</button><button data-r="magnet">Ротор-магніт</button></div><div class="seg" id="a5"><button data-a="dc">Постійний струм</button><button data-a="ac">Змінний струм</button></div></div><div class="row"><button class="solo" id="p5"></button><button class="solo" id="k5">Розкрутити</button><button class="solo" id="b5">Змінити полюси</button><label class="chk" id="c2"><input type="checkbox" id="x2"> Перпендикулярні обмотки статора</label></div><label class="sl" id="s2"><span style="width:auto">Зсув фаз між обмотками</span><input id="d2" type="range" min="0" max="360" step="5" value="90"><output id="o2">90°</output></label>';
   const g=id=>document.getElementById(id),sync=()=>{
     px.querySelectorAll('#r5 button').forEach(b=>b.classList.toggle('on',b.dataset.r===M.rot));
     px.querySelectorAll('#a5 button').forEach(b=>b.classList.toggle('on',(b.dataset.a==='ac')===M.ac));
     g('p5').textContent=M.on?'⏻ Вимкнути':'⏻ Увімкнути';g('k5').hidden=M.rot==='magnet'&&!M.ac;const m2=M.rot==='magnet'&&M.ac;g('c2').style.display=m2?'':'none';g('x2').checked=M.two;g('s2').style.display=(m2&&M.two)?'':'none';g('d2').value=Math.round(M.dl*180/Math.PI);g('o2').textContent=g('d2').value+'°';applyMode();txt5();};
   px.querySelectorAll('#r5 button').forEach(b=>b.onclick=()=>{M.rot=b.dataset.r;if(M.ac)kick();sync();});
   px.querySelectorAll('#a5 button').forEach(b=>b.onclick=()=>{M.ac=b.dataset.a==='ac';if(M.ac&&M.on)kick();sync();});
-  g('p5').onclick=()=>{M.on=!M.on;sync();};g('k5').onclick=()=>{kick();};g('x2').onchange=e=>{M.two=e.target.checked;if(M.two&&M.on)kick();sync();};g('d2').oninput=e=>{M.dl=e.target.value*Math.PI/180;g('o2').textContent=e.target.value+'°';txt5();};g('b5').onclick=()=>{M.bs=-M.bs;if(M.ac)kick();txt5();};
+  g('p5').onclick=()=>{M.on=!M.on;sync();};g('k5').onclick=()=>{kick();};g('x2').onchange=e=>{M.two=e.target.checked;if(M.two&&M.on)kick();sync();};g('d2').oninput=e=>{M.dl=e.target.value*Math.PI/180;g('o2').textContent=e.target.value+'°';if(M.two&&M.on)kick();txt5();};g('b5').onclick=()=>{M.bs=-M.bs;if(M.ac&&M.rot==='frame')kick();txt5();};
   sync();}
 const _s4=setTab;setTab=function(n){_s4(n);t5.visible=n===5;if(n!==5){mag.position.y=0;ph.style.display='none';}if(n===5){lt5=performance.now()/1000;buildP5();}};
 flow=function(t){TAB<3?o_flow(t):TAB==3?tick3(t):TAB==4?tick4(t):tick5(t);};
