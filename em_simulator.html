@@ -502,8 +502,8 @@
         </div>
         <div class="control-sublabel"><span id="lbl-pt">Polar angle &theta; from Y axis</span><span class="val-num" id="pt-val">90&deg;</span></div>
         <input type="range" id="pt-slider" min="0" max="180" step="5" value="90">
-        <div class="control-sublabel"><span id="lbl-pa">Azimuth &phi; (270&deg; = +Z viewer)</span><span class="val-num" id="pa-val">270&deg;</span></div>
-        <input type="range" id="pa-slider" min="0" max="355" step="5" value="270">
+        <div class="control-sublabel"><span id="lbl-pa">Azimuth &phi; (270&deg; = +Z viewer)</span><span class="val-num" id="pa-val">0&deg;</span></div>
+        <input type="range" id="pa-slider" min="0" max="355" step="5" value="0">
         <label class="checkbox-row"><input type="checkbox" id="chk-dim" checked> <span id="lbl-chk-dim">Dim field lines when probe active</span></label>
         <label class="checkbox-row"><input type="checkbox" id="chk-comp" checked> <span id="lbl-chk-comp">Compensate 1/r (show r&middot;E and r&middot;B)</span></label>
         <div class="probe-box" id="probe-box"></div>
@@ -4749,10 +4749,10 @@
       lambda = 8.0;
       eDen = 10;
       bTarget = 12;
-      cutTh = 60 * Math.PI / 180;
-      cutAz = 40 * Math.PI / 180;
-      $('pt-slider').value = 60; $('pt-val').innerHTML = '60&deg;';
-      $('pa-slider').value = 40; $('pa-val').innerHTML = '40&deg;';
+      cutTh = 90 * Math.PI / 180;
+      cutAz = 0 * Math.PI / 180;
+      $('pt-slider').value = 90; $('pt-val').innerHTML = '90&deg;';
+      $('pa-slider').value = 0; $('pa-val').innerHTML = '0&deg;';
     } else {
       amp2 = 1.0;
       deltaDeg = 90;
