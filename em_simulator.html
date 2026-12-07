@@ -95,6 +95,8 @@
     cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
   }
   #canvas-container button:hover { background: #f1f5f9; border-color: #94a3b8; }
+  #canvas-container button:disabled, #canvas-container button:disabled:hover { opacity: 0.4; cursor: not-allowed; background: #ffffff; border-color: #cbd5e1; }
+  #canvas-container .note-warn { font-size: 11px; line-height: 1.42; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 9px; }
   #canvas-container button.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
   #canvas-container button.preset { flex: 0 1 auto; padding: 4px 8px; font-size: 11px; }
   #canvas-container button.collapse-btn,
@@ -114,6 +116,10 @@
     border-radius: 8px; line-height: 1.42; border: 1px solid #e2e8f0;
   }
   #canvas-container .legend b { color: #0f172a; }
+  #canvas-container .legend .sec-warn {
+    display: block; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1; color: #92400e;
+  }
+  #canvas-container .legend .sec-warn b { color: #92400e; }
   #canvas-container #hint {
     position: absolute; bottom: 14px; right: 16px; font-size: 11px; color: #475569;
     background: rgba(255, 255, 255, 0.92); padding: 6px 10px; border-radius: 8px;
@@ -374,6 +380,7 @@
       <input type="range" id="thr-q3-slider" min="-5.0" max="5.0" step="0.5" value="-2.5">
       <div class="control-sublabel"><span>Triangle Size (d)</span><span id="thr-d-val">3.6</span></div>
       <input type="range" id="thr-d-slider" min="2.0" max="5.8" step="0.2" value="3.6">
+      <div class="note-warn"><b>&#9888; Field lines are generally not planar here.</b> Only the lines lying in the plane of the charges (z&nbsp;=&nbsp;0) stay in that plane; all others bend out of it. The cross-section shows just that plane &mdash; the full picture is given by the <b>3D view</b>.</div>
     </div>
 
     <!-- Charged Rod Controls -->
@@ -404,6 +411,10 @@
       <label class="checkbox-row">
         <input type="checkbox" id="chk-heatmap" checked>
         <span>Field Magnitude |E| Heatmap</span>
+      </label>
+      <label class="checkbox-row" title="Colour the heatmap by the sign of the potential V: red where V &gt; 0, blue where V &lt; 0; intensity still shows |E|">
+        <input type="checkbox" id="chk-heatmap-signed">
+        <span>&nbsp;&nbsp;Colour by sign of V (red +, blue &minus;)</span>
       </label>
       <label class="checkbox-row">
         <input type="checkbox" id="chk-equipotential">
@@ -1600,6 +1611,7 @@
         ? '<b>Horizontal cross-section:</b> concentric circular field lines around the conductor.'
         : '<b>Horizontal cross-section:</b> &odot; points out of the plane (toward you), &otimes; points into the plane (away from you).';
     }
+    if (viewMode !== '3d') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Qualitative view.</b> A 2D section of a 3D field shows the direction and the <i>relative</i> changes/gradients of the field, not its magnitude: line density here is not proportional to |B| (e.g. for a point source line spacing is set by the seeding, while the true field falls as ~the true field law). For quantitative analysis use the 3D mode and the cursor probe.</span>';
   }
 
   function activeRollRad() { return sourceType === 'horseshoe' ? (rollDeg * Math.PI) / 180 : 0; }
@@ -2439,6 +2451,213 @@
         tracedLines.push({ pts, isVertPlane: isVert, mesh: line, cones });
       };
 
+
+      // ---- In-plane (z=0) lines: local spacing follows the field strength --------------------------
+      // Evenly-spaced streamline placement (Jobard-Lefer) with a LOCAL separation d(x) = C / |E|^gamma.
+      // Seeds are added wherever the spacing is larger than the target and lines stop where they get
+      // closer than half the target, i.e. the seeding is shifted until the line density follows |E|
+      // (gamma ~ 0.5 is what a continuous line bundle can follow in a 2D section of a 3D point-charge
+      // field; larger values would make lines end in empty space). Every mirror symmetry of the charge
+      // configuration is applied to each accepted line, so the picture stays symmetric and lines of
+      // different charges can't run on top of each other.
+      const IP_GAMMA = 0.6, IP_C = 0.45, IP_DMIN = 0.08, IP_DMAX = 1.6, IP_HALF = 11.5, IP_H = 0.05, IP_CROWD = 0.5, IP_NULL_R = 0.32;
+      const buildInPlaneLines = () => {
+        const act = charges.filter(c => Math.abs(c.q) > 0.05);
+        if (!act.length) return;
+        const Ev = new THREE.Vector3();
+        const mag = (x, y) => { computeEV(x, y, 0, Ev); return Math.hypot(Ev.x, Ev.y); };
+        const dsep = (x, y) => Math.min(IP_DMAX, Math.max(IP_DMIN, IP_C / Math.pow(mag(x, y) + 1e-9, IP_GAMMA)));
+
+        const refl = (o, a) => p => {
+          const dx = p.x - o.x, dy = p.y - o.y, t = dx * a.x + dy * a.y;
+          return { x: o.x + 2 * t * a.x - dx, y: o.y + 2 * t * a.y - dy };
+        };
+        const gens = [];
+        const unit = (a, b) => { const v = { x: b.x - a.x, y: b.y - a.y }, l = Math.hypot(v.x, v.y); return { x: v.x / l, y: v.y / l }; };
+        let axisAng = 0;
+        if (act.length === 2) {
+          const a = unit(act[0].pos, act[1].pos);
+          gens.push(refl(act[0].pos, a));
+          if (Math.abs(Math.abs(act[0].q) - Math.abs(act[1].q)) < 0.05) {
+            const mid = { x: (act[0].pos.x + act[1].pos.x) / 2, y: (act[0].pos.y + act[1].pos.y) / 2 };
+            gens.push(refl(mid, { x: -a.y, y: a.x }));
+          }
+          axisAng = Math.atan2(a.y, a.x);
+        } else if (act.length === 3) {
+          const eqq = (a, b) => Math.abs(a.q - b.q) < 0.05;
+          const add = k => {
+            const o = act.filter((_, i) => i !== k);
+            const mid = { x: (o[0].pos.x + o[1].pos.x) / 2, y: (o[0].pos.y + o[1].pos.y) / 2 };
+            const a = unit(mid, act[k].pos);
+            gens.push(refl(mid, a)); return a;
+          };
+          if (eqq(act[0], act[1]) && eqq(act[1], act[2])) { add(0); add(1); add(2); axisAng = Math.PI / 2; }
+          else {
+            let k = -1;
+            if (eqq(act[1], act[2])) k = 0; else if (eqq(act[0], act[2])) k = 1; else if (eqq(act[0], act[1])) k = 2;
+            if (k >= 0) { const a = add(k); axisAng = Math.atan2(a.y, a.x); }
+          }
+        }
+        const probe = { x: 0.3712, y: 0.9137 }, seenKeys = new Set(), group = [];
+        const keyOf = f => { const q = f(probe); return Math.round(q.x * 1e5) + ',' + Math.round(q.y * 1e5); };
+        const idf = p => p;
+        group.push(idf); seenKeys.add(keyOf(idf));
+        for (let gi = 0; gi < group.length && group.length < 8; gi++) {
+          gens.forEach(g => {
+            const f = group[gi], h = p => g(f(p)), kk = keyOf(h);
+            if (!seenKeys.has(kk)) { seenKeys.add(kk); group.push(h); }
+          });
+        }
+        const images = p => group.map(f => f(p));
+
+        const CELL = 0.3, grid = new Map();
+        const gk = (ix, iy) => ix * 100003 + iy;
+        const addPt = (x, y) => {
+          const k = gk(Math.floor(x / CELL), Math.floor(y / CELL));
+          let a = grid.get(k); if (!a) grid.set(k, a = []);
+          a.push(x, y);
+        };
+        const near = (x, y, r) => {
+          const r2 = r * r, c0 = Math.floor((x - r) / CELL), c1 = Math.floor((x + r) / CELL);
+          const d0 = Math.floor((y - r) / CELL), d1 = Math.floor((y + r) / CELL);
+          for (let i = c0; i <= c1; i++) for (let j = d0; j <= d1; j++) {
+            const a = grid.get(gk(i, j)); if (!a) continue;
+            for (let m = 0; m < a.length; m += 2) { const dx = a[m] - x, dy = a[m + 1] - y; if (dx * dx + dy * dy < r2) return true; }
+          }
+          return false;
+        };
+        const nearOwnImage = (x, y, r) => {
+          const im = images({ x, y });
+          for (let i = 1; i < im.length; i++) {
+            const d = Math.hypot(im[i].x - x, im[i].y - y);
+            if (d > 1e-3 && d < r) return true;
+          }
+          return false;
+        };
+        // Neutral (saddle) points of the in-plane field. Lines passing close to one are numerically
+        // unstable (they kink, end in the saddle, or flip sides for tiny rounding differences, which
+        // also breaks the symmetry), and the field there is ~0 anyway: so no line is drawn through
+        // a small disc around each saddle.
+        const nulls = [];
+        {
+          const N0 = 8, ST = 0.3, n = Math.round(2 * N0 / ST) + 1, M = new Float64Array(n * n);
+          for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) M[i * n + j] = mag(-N0 + i * ST, -N0 + j * ST);
+          const f = (x, y) => { computeEV(x, y, 0, Ev); return [Ev.x, Ev.y]; };
+          for (let i = 1; i < n - 1; i++) for (let j = 1; j < n - 1; j++) {
+            const v = M[i * n + j];
+            let isMin = true;
+            for (let a = -1; a <= 1 && isMin; a++) for (let b = -1; b <= 1; b++) if ((a || b) && M[(i + a) * n + j + b] < v) { isMin = false; break; }
+            if (!isMin) continue;
+            let x = -N0 + i * ST, y = -N0 + j * ST, ok = false;
+            for (let it = 0; it < 40; it++) {
+              const e = f(x, y), h = 1e-4;
+              if (Math.hypot(e[0], e[1]) < 1e-7) { ok = true; break; }
+              const ex = f(x + h, y), ey = f(x, y + h);
+              const a = (ex[0] - e[0]) / h, b = (ey[0] - e[0]) / h, c = (ex[1] - e[1]) / h, d = (ey[1] - e[1]) / h;
+              const det = a * d - b * c;
+              if (Math.abs(det) < 1e-12) break;
+              let dx = -(d * e[0] - b * e[1]) / det, dy = -(-c * e[0] + a * e[1]) / det;
+              const l = Math.hypot(dx, dy); if (l > 0.3) { dx *= 0.3 / l; dy *= 0.3 / l; }
+              x += dx; y += dy;
+            }
+            if (!ok || Math.hypot(x, y) > N0 + 1) continue;
+            if (act.some(c => Math.hypot(x - c.pos.x, y - c.pos.y) < 0.4)) continue;
+            if (nulls.some(q => Math.hypot(q[0] - x, q[1] - y) < 0.15)) continue;
+            nulls.push([x, y]);
+          }
+        }
+        const nearNull = (x, y) => nulls.some(q => Math.hypot(q[0] - x, q[1] - y) < IP_NULL_R);
+
+        const dirAt = (x, y, sg, out) => {
+          computeEV(x, y, 0, Ev);
+          const m = Math.hypot(Ev.x, Ev.y);
+          if (m < 1e-6) return false;
+          out[0] = sg * Ev.x / m; out[1] = sg * Ev.y / m; return true;
+        };
+        // A line is never cut off in the middle of the field: it runs to a charge or to the edge of the
+        // scene. If it would run too long (> IP_CROWD) inside the personal space of the existing lines
+        // (outside the 1.0 neighbourhood of the charges, where lines converge naturally) it is rejected
+        // as a whole (returns null) and a new seed is tried elsewhere.
+        const trace = (sx, sy, sg) => {
+          const out = [], k1 = [0, 0], k2 = [0, 0], k3 = [0, 0], k4 = [0, 0];
+          let x = sx, y = sy, crowd = 0, px = 0, py = 0, hasPrev = false;
+          if (nearNull(sx, sy)) return null;
+          for (let i = 0; i < 2500; i++) {
+            if (!dirAt(x, y, sg, k1)) return null;     // ran into a neutral point
+            if (hasPrev && k1[0] * px + k1[1] * py < 0.9) return null; // kink -> unstable line
+            if (!dirAt(x + 0.5 * IP_H * k1[0], y + 0.5 * IP_H * k1[1], sg, k2)) return null;
+            if (!dirAt(x + 0.5 * IP_H * k2[0], y + 0.5 * IP_H * k2[1], sg, k3)) return null;
+            if (!dirAt(x + IP_H * k3[0], y + IP_H * k3[1], sg, k4)) return null;
+            px = k1[0]; py = k1[1]; hasPrev = true;
+            const nx = x + IP_H * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6;
+            const ny = y + IP_H * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6;
+            if (Math.hypot(nx, ny) > IP_HALF) { out.push([nx, ny]); break; }
+            let hit = null;
+            for (const c of act) if (Math.hypot(nx - c.pos.x, ny - c.pos.y) < chargeRadius * 0.95) { hit = c; break; }
+            if (hit) { out.push([hit.pos.x, hit.pos.y]); break; }
+            if (nearNull(nx, ny)) return null;
+            if (i >= 2 && !act.some(c => Math.hypot(nx - c.pos.x, ny - c.pos.y) < 1.0)) {
+              const dt = 0.5 * dsep(nx, ny);
+              if (near(nx, ny, dt) || nearOwnImage(nx, ny, dt)) { crowd += IP_H; if (crowd > IP_CROWD) return null; }
+            }
+            out.push([nx, ny]); x = nx; y = ny;
+            if (i === 2499) return null;                // never reached a charge or the scene edge
+          }
+          return out;
+        };
+
+        const queue = [];
+        act.forEach(c => {
+          const rr = chargeRadius * 1.35, m = 24;
+          for (let j = 0; j < m; j++) {
+            const a = axisAng + (j / m) * Math.PI * 2;
+            queue.push([c.pos.x + rr * Math.cos(a), c.pos.y + rr * Math.sin(a)]);
+          }
+        });
+
+        let nLines = 0;
+        for (let qi = 0; qi < queue.length && qi < 30000 && nLines < 700; qi++) {
+          const [sx, sy] = queue[qi];
+          if (Math.hypot(sx, sy) > IP_HALF) continue;
+          const ds0 = dsep(sx, sy);
+          if (near(sx, sy, ds0 * 0.98) || nearOwnImage(sx, sy, ds0 * 0.98)) continue;
+          if (act.some(c => Math.hypot(sx - c.pos.x, sy - c.pos.y) < chargeRadius * 1.02)) continue;
+          const fwd = trace(sx, sy, 1);
+          if (!fwd) continue;
+          const bwd = trace(sx, sy, -1);
+          if (!bwd) continue;
+          const line = bwd.reverse().concat([[sx, sy]], fwd);
+          let len = 0;
+          for (let i = 1; i < line.length; i++) len += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+          if (len < 0.6) continue;
+          nLines++;
+          const imgLines = [];
+          group.forEach((f, gi) => {
+            const pts = line.map(q => { const r = f({ x: q[0], y: q[1] }); return [r.x, r.y]; });
+            if (gi > 0) {
+              const mid = pts[pts.length >> 1];
+              const same = o => Math.hypot(o[o.length >> 1][0] - mid[0], o[o.length >> 1][1] - mid[1]) < 1e-3;
+              if (imgLines.some(same)) return;   // line lying on a mirror axis: its image is itself
+            }
+            imgLines.push(pts);
+          });
+          imgLines.forEach(pts => {
+            pts.forEach(q => addPt(q[0], q[1]));
+            addLineAndCones(pts.map(q => new THREE.Vector3(q[0], q[1], 0)), true);
+          });
+          let acc = 0;
+          for (let i = 1; i < line.length - 1; i++) {
+            acc += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+            const d = dsep(line[i][0], line[i][1]);
+            if (acc < d * 0.9) continue;
+            acc = 0;
+            const tx = line[i + 1][0] - line[i - 1][0], ty = line[i + 1][1] - line[i - 1][1], tl = Math.hypot(tx, ty) || 1;
+            const nx = -ty / tl, ny = tx / tl;
+            queue.push([line[i][0] + nx * d, line[i][1] + ny * d], [line[i][0] - nx * d, line[i][1] - ny * d]);
+          }
+        }
+      };
+
       // If all active charges have the same sign, trace inward from a symmetric outer sphere
       // so flux splits cleanly by Gauss's law with zero separatrix bunching!
       if ((posCharges.length > 0 && negCharges.length === 0) || (negCharges.length > 0 && posCharges.length === 0)) {
@@ -2449,6 +2668,7 @@
         const dirs = generateSymmetricSphereDirs(nLat, true);
         const rOuter = 9.5;
         dirs.forEach(item => {
+          if (item.isVert) return; // in-plane lines come from buildInPlaneLines()
           const start = item.dir.clone().multiplyScalar(rOuter);
           const res = traceElectricLine(start, isPos ? -1 : 1, 450, 0.06, 12.0, active);
           // A line that died at a saddle (neutral point) has no real source/sink: drop it
@@ -2456,29 +2676,159 @@
           const pts = isPos ? res.pts.reverse() : res.pts;
           addLineAndCones(pts, item.isVert);
         });
+        buildInPlaneLines();
       } else {
-        // Mixed-sign charges: trace from positive to negative / infinity, and remaining from infinity to negative
-        posCharges.forEach((c, cIdx) => {
-          const nLat = Math.max(4, Math.min(8, Math.round(2 + Math.abs(c.q) * 1.1)));
-          const dirs = generateSymmetricSphereDirs(nLat, true);
-          dirs.forEach(item => {
-            const start = c.pos.clone().addScaledVector(item.dir, chargeRadius * 1.05);
-            const res = traceElectricLine(start, 1, 1200, 0.06, 11.5, negCharges);
-            if (res.status === 'stuck') return; // ended at a saddle -> not a real field line
-            addLineAndCones(res.pts, item.isVert, cIdx > 0);
+        // Mixed-sign charges.
+        // 1) Lines are launched ONLY from the charges of the dominant sign (flux sources); the minor-sign
+        //    charges just absorb whatever arrives. Tracing from both ends used to double-draw the same
+        //    flux tubes and caused bunched / overlapping lines of different charges (false |E| peaks).
+        // 2) Seeding lattice is aligned to the mirror axis of the charge configuration, so the
+        //    picture is exactly as symmetric as the physical setup.
+        // 3) Number of lines per charge ~ |q| (equal flux per line).
+        const sumPos = posCharges.reduce((a, c) => a + c.q, 0);
+        const sumNeg = negCharges.reduce((a, c) => a - c.q, 0);
+        const srcPos = sumPos >= sumNeg;
+        const sources = srcPos ? posCharges : negCharges;
+        const sinks = srcPos ? negCharges : posCharges;
+
+        // Mirror axis (unit vector in the z=0 plane)
+        const axis = new THREE.Vector3(0, 1, 0);
+        const act = charges.filter(c => Math.abs(c.q) > 0.05);
+        const eq = (a, b) => Math.abs(a.q - b.q) < 0.05;
+        if (act.length === 2) {
+          axis.subVectors(act[1].pos, act[0].pos);
+        } else if (charges.length === 3) {
+          const [c0, c1, c2] = charges;
+          let k = -1;
+          if (eq(c1, c2) && !eq(c0, c1)) k = 0;
+          else if (eq(c0, c2) && !eq(c0, c1)) k = 1;
+          else if (eq(c0, c1) && !eq(c0, c2)) k = 2;
+          if (k >= 0) {
+            const o = charges.filter((_, i) => i !== k);
+            axis.subVectors(charges[k].pos, o[0].pos.clone().add(o[1].pos).multiplyScalar(0.5));
+          }
+        }
+        axis.z = 0;
+        if (axis.lengthSq() < 1e-8) axis.set(0, 1, 0);
+        axis.normalize();
+        const e1 = axis;
+        const e2 = new THREE.Vector3(-axis.y, axis.x, 0);
+        const e3 = new THREE.Vector3(0, 0, 1);
+
+        // Every line is launched from a charge with the lattice above (equal flux per line).
+        // Lines of the dominant charges that END on a minority charge are not drawn: instead the minority
+        // charges launch their own evenly spaced lines (traced against the field) that end on the dominant
+        // ones. Lines therefore enter every point charge at uniformly spaced angles and two lines from
+        // different charges can never merge into one on the way in.
+        const R_CHK = 0.8;
+        const pending = [];
+        const pointAt = (pts, c, fromStart) => {          // point of a path at distance R_CHK from charge c
+          const n = pts.length;
+          for (let k = 0; k < n; k++) {
+            const q = fromStart ? pts[k] : pts[n - 1 - k];
+            if (q.distanceTo(c.pos) >= R_CHK) return q.clone().sub(c.pos);
+          }
+          return null;
+        };
+        const lattice = (c, cb) => {
+          const n = Math.max(3, Math.min(12, Math.round(1.6 * Math.abs(c.q))));
+          for (let i = 0; i < n; i++) {
+            const theta = ((i + 0.5) / n) * Math.PI;      // angle from the mirror axis
+            const sinT = Math.sin(theta), cosT = Math.cos(theta);
+            const nPhi = Math.max(4, Math.round(n * sinT) * 2); // even => mirror-symmetric ring
+            for (let j = 0; j < nPhi; j++) {
+              const phi = (j / nPhi) * Math.PI * 2;       // phi=0,pi lie in the z=0 plane
+              const dir = new THREE.Vector3()
+                .addScaledVector(e1, cosT)
+                .addScaledVector(e2, sinT * Math.cos(phi))
+                .addScaledVector(e3, sinT * Math.sin(phi));
+              cb(dir, Math.abs(dir.z) < 1e-4, n);
+            }
+          }
+        };
+        const launch = (c, dir, against) => {
+          const sg = c.q > 0 ? 1 : -1;
+          const start = c.pos.clone().addScaledVector(dir, chargeRadius * 1.05);
+          const res = traceElectricLine(start, sg, 1200, 0.06, 11.5, against);
+          if (res.status === 'stuck') return null;        // died at a saddle -> not a real field line
+          return { res, pts: sg > 0 ? res.pts : res.pts.slice().reverse() }; // ordered along E
+        };
+
+        // 1) minority charges: lines ending on a dominant charge (collect where they arrive there)
+        const arrivals = new Map(sources.map(c => [c, []]));
+        sinks.forEach(c => {
+          lattice(c, (dir, isVert) => {
+            if (isVert) return; // in-plane lines come from buildInPlaneLines()
+            const L = launch(c, dir, sources);
+            if (!L) return;
+            pending.push({ pts: L.pts, isVert, origin: c });
+            const end = L.res.endedOnCharge;
+            if (end && arrivals.has(end)) {
+              const rel = pointAt(L.pts, end, srcPos);
+              if (rel) arrivals.get(end).push(rel);
+            }
+          });
+        });
+        // 2) dominant charges: skip lines that go to a minority charge, and lines that would run
+        //    alongside an arriving minority line at its dominant end
+        sources.forEach(c => {
+          lattice(c, (dir, isVert, n) => {
+            if (isVert) return; // in-plane lines come from buildInPlaneLines()
+            const L = launch(c, dir, sinks);
+            if (!L) return;
+            if (L.res.endedOnCharge) return;              // replaced by the minority charge's own line
+            const rel = pointAt(L.pts, c, srcPos);
+            const minSep = 0.35 * R_CHK * Math.PI / n;
+            if (rel && arrivals.get(c).some(r => r.distanceTo(rel) < minSep)) return;
+            pending.push({ pts: L.pts, isVert, origin: c });
           });
         });
 
-        negCharges.forEach(c => {
-          const nLat = Math.max(4, Math.min(8, Math.round(2 + Math.abs(c.q) * 1.1)));
-          const dirs = generateSymmetricSphereDirs(nLat, true);
-          dirs.forEach(item => {
-            const start = c.pos.clone().addScaledVector(item.dir, chargeRadius * 1.05);
-            const res = traceElectricLine(start, -1, 1200, 0.06, 11.5, posCharges);
-            if (res.endedOnCharge || res.status === 'stuck') return;
-            addLineAndCones(res.pts.reverse(), item.isVert, true);
+        // 3) Merge guard: two lines of DIFFERENT charges that run (almost) on top of each other for a
+        //    noticeable stretch read as one thicker line / a false field peak. Drop the line of the weaker
+        //    charge; if both are equal drop both, so mirror-symmetric pictures stay symmetric.
+        {
+          const DELTA = 0.13, MIN_RUN = 6, CELL = DELTA, STEP = 2;
+          const near0 = p => charges.some(ch => Math.abs(ch.q) > 0.05 && p.distanceTo(ch.pos) < R_CHK + 0.2);
+          const hash = new Map();
+          const key = (x, y, z) => x * 73856093 ^ y * 19349663 ^ z * 83492791;
+          pending.forEach((L, id) => {
+            L.id = id;
+            for (let i = 0; i < L.pts.length; i += STEP) {
+              const q = L.pts[i];
+              if (near0(q)) continue;
+              const k = key(Math.floor(q.x / CELL), Math.floor(q.y / CELL), Math.floor(q.z / CELL));
+              let arr = hash.get(k); if (!arr) hash.set(k, arr = []);
+              arr.push([id, q]);
+            }
           });
-        });
+          const drop = new Set();
+          pending.forEach(L => {
+            const cnt = new Map();
+            for (let i = 0; i < L.pts.length; i += STEP) {
+              const q = L.pts[i];
+              if (near0(q)) continue;
+              const cx = Math.floor(q.x / CELL), cy = Math.floor(q.y / CELL), cz = Math.floor(q.z / CELL);
+              const seen = new Set();
+              for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+                const arr = hash.get(key(cx + dx, cy + dy, cz + dz)); if (!arr) continue;
+                for (const [oid, oq] of arr) {
+                  if (oid === L.id || seen.has(oid)) continue;
+                  if (pending[oid].origin === L.origin) continue;
+                  if (oq.distanceTo(q) < DELTA) { seen.add(oid); cnt.set(oid, (cnt.get(oid) || 0) + 1); }
+                }
+              }
+            }
+            cnt.forEach((n, oid) => {
+              if (n < MIN_RUN) return;
+              const A = Math.abs(L.origin.q), B = Math.abs(pending[oid].origin.q);
+              if (Math.abs(A - B) < 0.05) { drop.add(L.id); drop.add(oid); }
+              else drop.add(A < B ? L.id : oid);
+            });
+          });
+          pending.forEach(L => { if (!drop.has(L.id)) addLineAndCones(L.pts, L.isVert); });
+        }
+        buildInPlaneLines();
       }
     } else if (sourceType === 'rod') {
       if (Math.abs(rodQ) < 0.05) { updateSectionVisuals(); return; }
@@ -2866,6 +3216,18 @@
     return [r, g, b, a];
   }
 
+  // Signed variant: hue = sign of the potential V (red V > 0, blue V < 0), opacity/saturation = |E|.
+  function colorFromEV(mag, V, maxRef) {
+    const norm = Math.min(1, Math.log1p(mag * 4.0) / Math.log1p(maxRef * 4.0));
+    const t = 0.5 + 0.5 * Math.max(-1, Math.min(1, V / 0.25));   // smooth blue <-> red across V = 0
+    const s = Math.pow(norm, 0.85);
+    const dark = [[30, 90, 215], [215, 38, 38]];                  // [blue, red] at full |E|
+    const r = 248 + (dark[0][0] * (1 - t) + dark[1][0] * t - 248) * s;
+    const g = 250 + (dark[0][1] * (1 - t) + dark[1][1] * t - 250) * s;
+    const b = 252 + (dark[0][2] * (1 - t) + dark[1][2] * t - 252) * s;
+    return [Math.round(r), Math.round(g), Math.round(b), Math.round(25 + 205 * s)];
+  }
+
   function renderHeatmap(canvas, tex, isHoriz) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
@@ -2873,17 +3235,19 @@
     const data = imgData.data;
     const eVec = new THREE.Vector3();
     const maxRef = 4.5;
+    const signedMap = document.getElementById('chk-heatmap-signed').checked;
 
     for (let py = 0; py < h; py++) {
       const coord2 = (0.5 - py / (h - 1)) * planeSize;
       for (let px = 0; px < w; px++) {
         const coord1 = (px / (w - 1) - 0.5) * planeSize;
+        let Vp;
         if (isHoriz) {
-          computeEV(coord1, sliceY, -coord2, eVec);
+          Vp = computeEV(coord1, sliceY, -coord2, eVec);
         } else {
-          computeEV(coord1, coord2, 0, eVec);
+          Vp = computeEV(coord1, coord2, 0, eVec);
         }
-        const [r, g, b, a] = colorFromE(eVec.length(), maxRef);
+        const [r, g, b, a] = signedMap ? colorFromEV(eVec.length(), Vp, maxRef) : colorFromE(eVec.length(), maxRef);
         const idx = (py * w + px) * 4;
         data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = a;
       }
@@ -3076,13 +3440,18 @@
 
   function updateLegend() {
     const legend = document.getElementById('legend-box');
+    const signed = document.getElementById('chk-heatmap-signed').checked;
+    const heatTxt = signed ? 'heatmap coloured by the sign of V (red V &gt; 0, blue V &lt; 0; intensity = |E|)' : '|E| heatmap';
     if (viewMode === '3d') {
       legend.innerHTML = 'Electric field lines point away from positive charges (red) and toward negative charges (blue).';
+      if (sourceType === 'three') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Non-planar lines.</b> Only lines lying in the charge plane are planar; the rest are genuine 3D curves, so the full picture comes only from this 3D view.</span>';
     } else if (viewMode === 'vert') {
-      legend.innerHTML = '<b>Vertical cross-section (z = 0):</b> in-plane field lines, |E| heatmap, and equipotential contours (red V &gt; 0, blue V &lt; 0).';
+      legend.innerHTML = '<b>Vertical cross-section (z = 0):</b> in-plane field lines, ' + heatTxt + ', and equipotential contours (red V &gt; 0, blue V &lt; 0).';
     } else {
-      legend.innerHTML = '<b>Horizontal cross-section (y = const):</b> |E| heatmap and equipotential contours in the horizontal plane.';
+      legend.innerHTML = '<b>Horizontal cross-section (y = const):</b> ' + heatTxt + ' and equipotential contours in the horizontal plane.';
     }
+    if (viewMode === 'vert' && sourceType === 'three') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Three charges: lines are generally non-planar.</b> This section shows only the lines lying in the charge plane; the full picture is given by the 3D view.</span>';
+    if (viewMode !== '3d') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Qualitative view.</b> A 2D section of a 3D field shows the direction and the <i>relative</i> changes/gradients of the field, not its magnitude: line density here is not proportional to |E| (e.g. for a point charge it falls as ~1/r, while the true field falls as ~1/r&sup2;). For quantitative analysis use the 3D mode and the cursor probe.</span>';
   }
 
   function setSource(type) {
@@ -3093,11 +3462,19 @@
     });
     document.getElementById('main-title').innerHTML = sourceMeta[type].title;
     document.getElementById('main-subtitle').innerHTML = sourceMeta[type].subtitle;
+    // A horizontal (y = const) section is only meaningful for sources with axial symmetry about Y
+    // (sphere, rod): there it shows the true field. For point charges it is not a symmetry plane.
+    const horizOk = (type === 'sphere' || type === 'rod');
+    const hb = document.getElementById('btn-horiz');
+    hb.disabled = !horizOk;
+    hb.title = horizOk ? '' : 'Not available: for point charges a horizontal slice is not a symmetry plane, use Vertical or 3D';
+    if (!horizOk && viewMode === 'horiz') setView('vert');
     rebuildAll();
     updateLegend();
   }
 
   function setView(mode) {
+    if (mode === 'horiz' && document.getElementById('btn-horiz').disabled) return;
     viewMode = mode;
     document.getElementById('btn-3d').classList.toggle('active', mode === '3d');
     document.getElementById('btn-vert').classList.toggle('active', mode === 'vert');
@@ -3220,6 +3597,7 @@
     updateSectionVisuals();
   });
   document.getElementById('chk-heatmap').addEventListener('change', updateSectionVisuals);
+  document.getElementById('chk-heatmap-signed').addEventListener('change', () => { updateLegend(); updateSectionVisuals(); });
   document.getElementById('chk-equipotential').addEventListener('change', updateSectionVisuals);
   document.getElementById('chk-plane').addEventListener('change', updateSectionVisuals);
 

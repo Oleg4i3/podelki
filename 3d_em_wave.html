@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Electromagnetic Wave Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { background-color: #f8fafc; color: #0f172a; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+  #canvas-container { flex: 1; position: relative; width: 100%; height: 100%; }
+  #ui-panel {
+    position: absolute; top: 16px; left: 16px; width: 344px; max-height: calc(100vh - 32px);
+    overflow-y: auto; background: rgba(255,255,255,0.93); backdrop-filter: blur(10px);
+    border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 16px;
+    box-shadow: 0 4px 20px rgba(15,23,42,0.08);
+    display: flex; flex-direction: column; gap: 10px; z-index: 10;
+  }
+  h1 { font-size: 15px; font-weight: 700; margin-bottom: 2px; line-height: 1.25; }
+  .subtitle { font-size: 11.5px; color: #475569; line-height: 1.38; }
+  .control-group { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #e2e8f0; padding-top: 9px; }
+  .control-label { font-size: 12px; font-weight: 600; color: #334155; display: flex; justify-content: space-between; align-items: center; }
+  .control-sublabel { font-size: 11.5px; color: #475569; display: flex; justify-content: space-between; }
+  .val-num { font-variant-numeric: tabular-nums; font-weight: 600; color: #334155; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    flex: 1; padding: 6px 8px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #1e293b;
+    cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+  }
+  button:hover { background: #f1f5f9; border-color: #94a3b8; }
+  button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+  input[type="range"] { width: 100%; accent-color: #2563eb; cursor: pointer; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #334155; cursor: pointer; user-select: none; }
+  .checkbox-row input { accent-color: #2563eb; width: 15px; height: 15px; cursor: pointer; }
+  .legend { font-size: 11px; color: #475569; background: #f1f5f9; padding: 8px 10px; border-radius: 8px; line-height: 1.42; border: 1px solid #e2e8f0; }
+  .legend b { color: #0f172a; }
+  .probe-box { font-size: 11px; color: #1e293b; background: #eff6ff; padding: 7px 10px; border-radius: 8px; border: 1px solid #bfdbfe; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  #hint { position: absolute; bottom: 14px; right: 16px; font-size: 11px; color: #475569; background: rgba(255,255,255,0.85); padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; pointer-events: none; }
+  @media (max-width: 640px) { #ui-panel { width: calc(100vw - 24px); left: 12px; top: 12px; max-height: 48vh; padding: 12px; } #hint { display: none; } }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+<div id="canvas-container">
+  <div id="ui-panel">
+    <div>
+      <h1>Oscillating Dipole: Electromagnetic Wave</h1>
+      <div class="subtitle">Field of a Hertzian dipole <b>p(t) = p<sub>0</sub> cos &omega;t</b> with retardation: near field, induction zone and the radiated wave.</div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label"><span>View / Cross-Section</span></div>
+      <div class="btn-row">
+        <button id="btn-3d" class="active" onclick="setView('3d')">3D View</button>
+        <button id="btn-vert" onclick="setView('vert')">Vertical</button>
+        <button id="btn-horiz" onclick="setView('horiz')">Horizontal</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="btn-row"><button id="btn-play" onclick="togglePause()">Pause</button></div>
+      <div class="control-sublabel"><span>Wavelength (&lambda;)</span><span class="val-num" id="lam-val">5.0</span></div>
+      <input type="range" id="lam-slider" min="3" max="12" step="0.5" value="5">
+      <div class="control-sublabel"><span>Animation speed</span><span class="val-num" id="spd-val">1.3&times;</span></div>
+      <input type="range" id="spd-slider" min="0.1" max="2" step="0.1" value="1.3">
+      <div class="control-sublabel"><span>E-line density</span><span class="val-num" id="den-val">5</span></div>
+      <input type="range" id="den-slider" min="4" max="14" step="1" value="5">
+      <div class="control-sublabel"><span>B-line density (rings on the equator)</span><span class="val-num" id="bden-val">10</span></div>
+      <input type="range" id="bden-slider" min="3" max="16" step="1" value="10">
+    </div>
+
+    <div class="control-group">
+      <label class="checkbox-row"><input type="checkbox" id="chk-e" checked> Electric field lines (E)</label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-vec" checked> Direction arrows E and B (on the lines)</label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-b" checked> Magnetic field lines (B)</label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-heat"> B colour map (planes y = 0, z = 0)</label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-slice"> <span>3D: one vertical slice + one horizontal disk</span></label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-pat"> Radiation pattern (&prop; sin<sup>2</sup>&theta;)</label>
+      <label class="checkbox-row" style="font-weight:600"><input type="checkbox" id="chk-surf" checked> Show equal-flux surfaces (E: tori, B: spheres)</label>
+      <div class="control-sublabel"><span>Surface cutaway (wedge facing the camera)</span><span class="val-num" id="wedge-val">90&deg;</span></div>
+      <input type="range" id="wedge-slider" min="0" max="180" step="5" value="90">
+      <div class="control-sublabel"><span>Surface opacity</span><span class="val-num" id="sop-val">1.0&times;</span></div>
+      <input type="range" id="sop-slider" min="0.2" max="3" step="0.1" value="1">
+    </div>
+
+    <div class="control-group">
+      <label class="checkbox-row" style="font-weight:600"><input type="checkbox" id="chk-cut" checked> Cut along the Poynting vector S</label>
+      <div class="control-sublabel"><span>Polar angle &theta; from the axis</span><span class="val-num" id="pt-val">90&deg;</span></div>
+      <input type="range" id="pt-slider" min="0" max="180" step="5" value="90">
+      <div class="control-sublabel"><span>Azimuth &phi;</span><span class="val-num" id="pa-val">0&deg;</span></div>
+      <input type="range" id="pa-slider" min="0" max="355" step="5" value="0">
+      <label class="checkbox-row"><input type="checkbox" id="chk-dim" checked> Dim the field lines while the cut is shown</label>
+      <label class="checkbox-row"><input type="checkbox" id="chk-comp" checked> Compensate 1/r (show r&middot;E and r&middot;B)</label>
+      <div class="probe-box" id="probe-box"></div>
+    </div>
+
+    <div class="legend">
+      <b>Dipole</b>: Hertz oscillator. The end spheres charge up and down (&plusmn;q cos &omega;t, red = +, blue = &minus;); the current I = dq/dt (amber arrow) runs along the rod, a quarter period ahead of the charge.<br>
+      <b>Cut along S</b>: E (blue hatching) and B (red ribbon) along one ray, with their envelopes, as in the textbook picture of a travelling wave.<br>
+      <b>Blue lines</b>: electric field E (contours of the Hertz stream function), with arrows riding on them in the direction of E. They detach from the dipole as closed loops and travel outward at the speed of light.<br>
+      <b>Red circles</b>: magnetic field lines B, circles about the axis; arrows show the direction. Rings of the same flux level lie on one sphere, so they move together with the wave front and with the E loops: outward on the equator, outward and up/down at other latitudes. Every ring carries the same magnetic flux through the meridian half-plane, so ring density is proportional to |B| (none on the axis). In the <b>Vertical</b> view the lines are shown where they pierce the plane z = 0 (&#8857; out of, &#8855; into the screen). In the far zone E &perp; B &perp; direction of travel, |E| = |B|, and nothing is radiated along the axis.
+    </div>
+  </div>
+  <div id="hint">Drag to rotate &middot; scroll to zoom &middot; right-drag to pan</div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const container = document.getElementById('canvas-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf8fafc);
+  const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(11.5, 7.5, 13.5);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.06;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.82));
+  const dl1 = new THREE.DirectionalLight(0xffffff, 0.72); dl1.position.set(12, 20, 15); scene.add(dl1);
+  const dl2 = new THREE.DirectionalLight(0xe2e8f0, 0.45); dl2.position.set(-15, -10, -12); scene.add(dl2);
+
+  // ---------- State (dipole axis = y, c = 1 in field formulas, p0 = 1) ----------
+  const R = 8, N = 96;
+  let lambda = 5, k = 2 * Math.PI / lambda, speed = 1.3, paused = false, phase = 0, dLevel = 1.2 / 5;
+  let viewMode = '3d', sliceMode = false, ringEquatorOnly = false;
+  const C0 = 1.5; // wave speed in scene units / s
+
+  const F = { Er: 0, Eth: 0, B: 0 };
+  function fields(rho, y, ph) {
+    const r = Math.hypot(rho, y), s = rho / r, c = y / r, u = ph - k * r;
+    const cu = Math.cos(u), su = Math.sin(u);
+    const p = cu, pd = -k * su, pdd = -k * k * cu;
+    const A = p / (r * r * r) + pd / (r * r);
+    F.Er = 2 * c * A;
+    F.Eth = s * (A + pdd / r);
+    F.B = s * (pd / (r * r) + pdd / r);
+  }
+  // Stream function: contours of Psi are the electric field lines (Hertz)
+  function psi(rho, y, ph) {
+    const r = Math.hypot(rho, y), u = ph - k * r;
+    return (rho * rho / (r * r * r)) * (Math.cos(u) - k * r * Math.sin(u));
+  }
+
+  // ---------- Radiating dipole: Hertz oscillator, p(t) = p0 cos wt ----------
+  // Two end spheres hold the charges +-q(t), q = q0 cos wt (top sphere positive when p points up).
+  // The current I = dq/dt = -q0 w sin wt runs along the rod; carriers slosh with displacement ~ q(t).
+  function label(ch, color) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+    const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(48, 48, 34, 0, 7); g.fill();
+    g.lineWidth = 4; g.strokeStyle = color; g.stroke();
+    g.fillStyle = color; g.font = 'bold 48px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(ch, 48, 50);
+    return new THREE.CanvasTexture(cv);
+  }
+  const texP = label('+', '#dc2626'), texM = label('−', '#2563eb');
+  const DIP_H = 0.42;
+  const dip = [DIP_H, -DIP_H].map(y => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 24), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, emissive: 0x000000 }));
+    m.position.y = y; scene.add(m);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 24), new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0, depthWrite: false }));
+    halo.position.y = y; scene.add(halo);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texP, depthTest: false, transparent: true }));
+    sp.scale.set(0.36, 0.36, 1); sp.position.set(0.42, y, 0); sp.renderOrder = 7; scene.add(sp);
+    return { m, halo, sp };
+  });
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2 * DIP_H, 12), new THREE.MeshStandardMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 }));
+  scene.add(rod);
+  const carriers = [];
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    m.userData.y0 = -0.25 + i * 0.1; scene.add(m); carriers.push(m);
+  }
+  const arrI = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.3, 0, 0), 0.5, 0xd97706, 0.14, 0.1);
+  scene.add(arrI);
+  const lblI = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'); g.fillStyle = '#d97706'; g.font = 'bold italic 44px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('I', 32, 34);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+    sp.scale.set(0.28, 0.28, 1); sp.position.set(-0.5, 0, 0); sp.renderOrder = 7; scene.add(sp); return sp;
+  })();
+  const cP = new THREE.Color(0xdc2626), cM = new THREE.Color(0x2563eb), cN = new THREE.Color(0x94a3b8);
+
+  // ---------- Axes helper (dipole axis) ----------
+  const axisLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -R, 0), new THREE.Vector3(0, R, 0)]),
+    new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.25, gapSize: 0.2 }));
+  axisLine.computeLineDistances(); scene.add(axisLine);
+
+  // ---------- E field lines: marching squares on the meridian plane, shared by 3 rotated planes ----------
+  const MAXSEG = 60000;
+  const linePos = new Float32Array(MAXSEG * 6);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
+  const lineCol = new Float32Array(MAXSEG * 6); lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3));
+  lineGeo.setDrawRange(0, 0);
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.8 });
+  const eGroup = new THREE.Group(); scene.add(eGroup);
+  const planes = [0, 60, 120].map(a => {
+    const m = new THREE.LineSegments(lineGeo, lineMat);
+    m.rotation.y = a * Math.PI / 180; m.frustumCulled = false; eGroup.add(m); return m;
+  });
+  const G = N + 1, PSI = new Float32Array(G * G), h = 2 * R / N;
+  const ex = [0, 0, 0, 0], ey = [0, 0, 0, 0];
+
+  function updateLines() {
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const x = -R + i * h, y = -R + j * h;
+      PSI[j * G + i] = Math.hypot(x, y) < 0.55 ? 1e9 : psi(Math.abs(x), y, phase);
+    }
+    let n = 0; const cap = 2.4, D = dLevel;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const v0 = PSI[j * G + i], v1 = PSI[j * G + i + 1], v2 = PSI[(j + 1) * G + i + 1], v3 = PSI[(j + 1) * G + i];
+      const hi = Math.max(v0, v1, v2, v3);
+      if (hi > 1e8) continue;
+      const lo = Math.min(v0, v1, v2, v3);
+      const x0 = -R + i * h, y0 = -R + j * h, x1 = x0 + h, y1 = y0 + h;
+      const k0 = Math.ceil(lo / D - 0.5), k1 = Math.floor(hi / D - 0.5);
+      for (let kk = k0; kk <= k1; kk++) {
+        const L = (kk + 0.5) * D;
+        if (Math.abs(L) > cap) continue;
+        let m = 0, t;
+        if ((v0 < L) !== (v1 < L)) { t = (L - v0) / (v1 - v0); ex[m] = x0 + t * h; ey[m++] = y0; }
+        if ((v1 < L) !== (v2 < L)) { t = (L - v1) / (v2 - v1); ex[m] = x1; ey[m++] = y0 + t * h; }
+        if ((v3 < L) !== (v2 < L)) { t = (L - v3) / (v2 - v3); ex[m] = x0 + t * h; ey[m++] = y1; }
+        if ((v0 < L) !== (v3 < L)) { t = (L - v0) / (v3 - v0); ex[m] = x0; ey[m++] = y0 + t * h; }
+        for (let q = 0; q + 1 < m; q += 2) {
+          if (n >= MAXSEG) break;
+          const w0 = win(Math.hypot(ex[q], ey[q])), w1 = win(Math.hypot(ex[q + 1], ey[q + 1]));
+          if (w0 + w1 === 0) continue;
+          const o = n * 6;
+          linePos[o] = ex[q]; linePos[o + 1] = ey[q]; linePos[o + 2] = 0;
+          linePos[o + 3] = ex[q + 1]; linePos[o + 4] = ey[q + 1]; linePos[o + 5] = 0;
+          mixBG(colE, w0, o, lineCol); mixBG(colE, w1, o + 3, lineCol);
+          n++;
+        }
+      }
+    }
+    lineGeo.attributes.position.needsUpdate = true; lineGeo.attributes.color.needsUpdate = true;
+    lineGeo.setDrawRange(0, n * 2);
+  }
+
+  // ---------- E direction arrows, threaded onto the field lines ----------
+  // Each arrow sits exactly where a drawn contour Psi = L crosses one of a set of fixed rays,
+  // so it rides along its line as the line moves; it points along E (tangent to the line).
+  const coneGeo = new THREE.ConeGeometry(0.075, 0.24, 10);
+  const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpD = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ETH = []; for (let d = 18; d <= 162; d += 18) ETH.push(d * Math.PI / 180);
+  const ER0 = 0.75, EDR = 0.025, ENS = Math.round((R - ER0) / EDR) + 1, MAXA = 1200;
+  const ePs = new Float64Array(ENS);
+  const vecGroup = new THREE.Group(); scene.add(vecGroup);
+  const vecMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, transparent: true });
+  const vecMeshes = [0, 60, 120].map((a, i) => {
+    const m = new THREE.InstancedMesh(coneGeo, vecMat, MAXA);
+    m.rotation.y = a * Math.PI / 180; m.frustumCulled = false; m.count = 0;
+    vecGroup.add(m); return m;
+  });
+  vecMeshes[1].instanceMatrix = vecMeshes[2].instanceMatrix = vecMeshes[0].instanceMatrix;
+  { const ic = new THREE.InstancedBufferAttribute(new Float32Array(MAXA * 3), 3); vecMeshes.forEach(v => { v.instanceColor = ic; }); }
+  let lineStep = Math.max(1, Math.round(5 / 3)); // an arrow on every lineStep-th drawn line
+  function updateVec() {
+    let n = 0; const D = dLevel, cap = 2.4, mi = vecMeshes[0];
+    for (const th of ETH) {
+      const s = Math.sin(th), c = Math.cos(th);
+      for (let m = 0; m < ENS; m++) { const r = ER0 + m * EDR; ePs[m] = psi(r * s, r * c, phase); }
+      for (let m = 0; m < ENS - 1; m++) {
+        const v0 = ePs[m], v1 = ePs[m + 1];
+        const k0 = Math.ceil(Math.min(v0, v1) / D - 0.5), k1 = Math.floor(Math.max(v0, v1) / D - 0.5);
+        for (let kk = k0; kk <= k1; kk++) {
+          if (((kk % lineStep) + lineStep) % lineStep) continue;
+          const L = (kk + 0.5) * D;
+          if (Math.abs(L) > cap || n + 2 > MAXA) continue;
+          const r = ER0 + (m + (L - v0) / (v1 - v0)) * EDR;
+          if (r < 0.9) continue;
+          const rho = r * s, y = r * c;
+          fields(rho, y, phase);
+          const erho = F.Er * s + F.Eth * c, ey2 = F.Er * c - F.Eth * s, em = Math.hypot(erho, ey2);
+          if (em < 1e-9) continue;
+          const aw = win(r); if (aw < 0.02) continue; mixBG(colA, aw, 0, rgb);
+          for (const sg of [1, -1]) { // both halves of the meridian plane
+            tmpD.set(sg * erho / em, ey2 / em, 0);
+            tmpQ.setFromUnitVectors(UP, tmpD);
+            tmpM.compose(tmpP.set(sg * rho, y, 0), tmpQ, tmpS.set(1, 1, 1));
+            mi.setColorAt(n, tmpCol.setRGB(rgb[0], rgb[1], rgb[2])); mi.setMatrixAt(n++, tmpM);
+          }
+        }
+      }
+    }
+    vecMeshes.forEach(v => { v.count = n; });
+    mi.instanceMatrix.needsUpdate = true; mi.instanceColor.needsUpdate = true;
+  }
+
+  // ---------- B colour maps (signed B_phi on planes y = 0 and z = 0) ----------
+  const TS = 96;
+  function makeHeat() {
+    const data = new Uint8Array(TS * TS * 4);
+    const tex = new THREE.DataTexture(data, TS, TS, THREE.RGBAFormat);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    return { data, tex, mat };
+  }
+  const heatV = makeHeat(), heatH = makeHeat();
+  const heatGroup = new THREE.Group(); heatGroup.visible = false; scene.add(heatGroup);
+  const meshV = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), heatV.mat);
+  const meshH = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), heatH.mat);
+  meshH.rotation.x = -Math.PI / 2; meshV.renderOrder = -2; meshH.renderOrder = -1;
+  heatGroup.add(meshV, meshH);
+  function fillHeat(hm, vertical) {
+    const d = hm.data;
+    for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
+      const x = -R + (i + 0.5) / TS * 2 * R, w = -R + (j + 0.5) / TS * 2 * R;
+      const rho = vertical ? Math.abs(x) : Math.hypot(x, w), y = vertical ? w : 0;
+      const r = Math.hypot(rho, y), o = (j * TS + i) * 4;
+      if (r < 0.5 || r > R) { d[o + 3] = 0; continue; }
+      fields(Math.max(rho, 1e-3), y, phase);
+      const b = F.B, a = 1 - Math.exp(-Math.abs(b) * 7);
+      if (b >= 0) { d[o] = 234; d[o + 1] = 88; d[o + 2] = 12; } else { d[o] = 124; d[o + 1] = 58; d[o + 2] = 237; }
+      d[o + 3] = Math.round(190 * a);
+    }
+    hm.tex.needsUpdate = true;
+  }
+  function updateHeat() { fillHeat(heatV, true); fillHeat(heatH, false); }
+
+  // ---------- B field lines: rings that ride on the spherical wave fronts ----------
+  // B = B_phi(r, theta) phi-hat, so every B line is a circle about the axis at some (r, theta).
+  // Flux of B through the meridian half-plane inside a thin wedge d(theta):
+  //   dPhi = B_phi r dr d(theta) = sin(theta) d(theta) * k dH(r),   with  k dH/dr = r B_phi / sin(theta).
+  // Closed form (Si/Ci auxiliary functions f, g):  H(r) = (1 + g(kr)) sin u - f(kr) cos u,  u = wt - kr.
+  // H depends on r and t only, and H -> sin(wt - kr) in the wave zone: its levels move outward at c.
+  // Rings are put where H crosses a common set of levels (spacing dH), on every latitude, so all rings
+  // of one level lie on the same sphere and move with the front: radially, i.e. outward on the equator
+  // and outward + up/down elsewhere, in step with the E lines.
+  // Rings sit on the lattice (sphere H = const) x (cone cos(theta) = const, equal steps): every ring carries the
+  // same flux dH*dcos, so ring density ~ |B| arises geometrically, and each sphere keeps its rings on the same latitudes.
+  const XD = 0.004, XN = 7000, fT = new Float64Array(XN + 1), gT = new Float64Array(XN + 1);
+  (function buildAux() {
+    for (let i = 1; i <= XN; i++) {
+      const x = i * XD, x2 = x * x;
+      let si = 0, t = x;
+      for (let n = 0; n < 400; n++) { si += t / (2 * n + 1); t *= -x2 / ((2 * n + 2) * (2 * n + 3)); if (Math.abs(t) < 1e-17 && n > x) break; }
+      let ci = 0, w = 1;
+      for (let n = 1; n < 400; n++) { w *= -x2 / ((2 * n - 1) * (2 * n)); ci += w / (2 * n); if (Math.abs(w) < 1e-17 && n > x) break; }
+      ci += 0.5772156649015329 + Math.log(x);
+      const sn = Math.sin(x), cs = Math.cos(x), rs = Math.PI / 2 - si;
+      fT[i] = ci * sn + rs * cs; gT[i] = -ci * cs + rs * sn;
+    }
+    fT[0] = Math.PI / 2; gT[0] = gT[1];
+  })();
+  function Hflux(r, ph) {
+    const x = k * r, fi = Math.min(XN - 1e-6, x / XD), i = Math.floor(fi), t = fi - i;
+    const f = fT[i] + (fT[i + 1] - fT[i]) * t, g = gT[i] + (gT[i + 1] - gT[i]) * t, u = ph - x;
+    return (1 + g) * Math.sin(u) - f * Math.cos(u);
+  }
+  const BR0 = 0.8, HDR = 0.02, NH = Math.round((R - BR0) / HDR) + 1, Hs = new Float64Array(NH);
+  const fillH = ph => { for (let m = 0; m < NH; m++) Hs[m] = Hflux(BR0 + m * HDR, ph); };
+  // all level crossings at the current time: [r, kk, ...] (same for every latitude)
+  const fronts = [];
+  function findFronts() {
+    fronts.length = 0; fillH(phase);
+    for (let m = 0; m < NH - 1; m++) {
+      const h0 = Hs[m], h1 = Hs[m + 1];
+      const k0 = Math.ceil(Math.min(h0, h1) / dH - 0.5), k1 = Math.floor(Math.max(h0, h1) / dH - 0.5);
+      for (let kk = k0; kk <= k1; kk++) fronts.push(BR0 + (m + ((kk + 0.5) * dH - h0) / (h1 - h0)) * HDR, kk);
+    }
+  }
+  // keep an evenly spread fraction s of the levels (the same levels every frame -> rings persist)
+  const keep = (kk, s) => Math.floor((kk + 1) * s + 0.5) !== Math.floor(kk * s + 0.5);
+  let dH = 1, bTarget = 10;
+  // dH fixed per wavelength: on average bTarget rings on the equator over one period
+  function calibrateB() {
+    let tot = 0;
+    for (let q = 0; q < 16; q++) { fillH(q / 16 * 2 * Math.PI); for (let m = 0; m < NH - 1; m++) tot += Math.abs(Hs[m + 1] - Hs[m]); }
+    dH = tot / 16 / bTarget; buildCones();
+  }
+  let CONES = [];
+  function buildCones() { const n = 2 * Math.round(bTarget / 3) + 1; CONES = []; for (let j = 0; j < n; j++) CONES.push(Math.acos((j - (n - 1) / 2) * 2 / n)); }
+  const RAYS = []; for (let d = 3; d < 180; d += 6) RAYS.push(d * Math.PI / 180);
+  const MAXR = 400, RSEG = 72, MAXDOT = 3000, GOLD = 2.399963;
+  const bCol = new THREE.Color(0xdc2626);
+  const bGroup = new THREE.Group(); scene.add(bGroup);
+  // 3D rings
+  const ucos = [], usin = [];
+  for (let i = 0; i <= RSEG; i++) { const a = i / RSEG * 2 * Math.PI; ucos.push(Math.cos(a)); usin.push(Math.sin(a)); }
+  const bPos = new Float32Array(MAXR * RSEG * 6);
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+  const bClr = new Float32Array(MAXR * RSEG * 6); bGeo.setAttribute('color', new THREE.BufferAttribute(bClr, 3));
+  bGeo.setDrawRange(0, 0);
+  const ringGroup = new THREE.Group(); bGroup.add(ringGroup);
+  const bLines = new THREE.LineSegments(bGeo, new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true }));
+  bLines.frustumCulled = false; ringGroup.add(bLines);
+  const bCones = new THREE.InstancedMesh(new THREE.ConeGeometry(0.08, 0.26, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, transparent: true }), MAXR * 2);
+  bCones.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXR * 2 * 3), 3);
+  bCones.frustumCulled = false; bCones.count = 0; ringGroup.add(bCones);
+  // Vertical-view marks: dot (out of the screen) and cross (into the screen)
+  function markTex(cross) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d'); g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineWidth = 8;
+    g.beginPath(); g.arc(32, 32, 26, 0, 7); g.stroke();
+    if (cross) { g.beginPath(); g.moveTo(15, 15); g.lineTo(49, 49); g.moveTo(49, 15); g.lineTo(15, 49); g.stroke(); }
+    else { g.beginPath(); g.arc(32, 32, 8, 0, 7); g.fill(); }
+    return new THREE.CanvasTexture(cv);
+  }
+  function makeMarks(cross) {
+    const pos = new Float32Array(MAXDOT * 3), col = new Float32Array(MAXDOT * 3), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setDrawRange(0, 0);
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.42, map: markTex(cross), transparent: true, alphaTest: 0.3, depthTest: false, vertexColors: true }));
+    pts.frustumCulled = false; pts.renderOrder = 5; return { pts, pos, col, geo, n: 0 };
+  }
+  const markOut = makeMarks(false), markIn = makeMarks(true);
+  const markGroup = new THREE.Group(); markGroup.add(markOut.pts, markIn.pts); markGroup.visible = false; bGroup.add(markGroup);
+  function putMark(mk, x, y, w) {
+    if (mk.n >= MAXDOT) return;
+    const o = mk.n * 3; mk.pos[o] = x; mk.pos[o + 1] = y; mk.pos[o + 2] = 0; mixBG(colB, w, o, mk.col); mk.n++;
+  }
+  function updateB() {
+    findFronts();
+    if (ringGroup.visible) {
+      let nr = 0, o = 0;
+      const cones = ringEquatorOnly ? [Math.PI / 2] : CONES;
+      cones.forEach((th, ci) => {
+        const s = Math.sin(th), c = Math.cos(th);
+        for (let j = 0; j < fronts.length && nr < MAXR; j += 2) {
+          const r = fronts[j], kk = fronts[j + 1];
+          
+          const rho = r * s, y = r * c;
+          fields(rho, y, phase);
+          const bw = ringW(r, s); if (bw < 0.02) continue; mixBG(colB, bw, 0, rgb);
+          for (let q = 0; q < RSEG; q++) {
+            bClr[o] = bClr[o + 3] = rgb[0]; bClr[o + 1] = bClr[o + 4] = rgb[1]; bClr[o + 2] = bClr[o + 5] = rgb[2];
+            bPos[o] = rho * ucos[q]; bPos[o + 1] = y; bPos[o + 2] = -rho * usin[q];
+            bPos[o + 3] = rho * ucos[q + 1]; bPos[o + 4] = y; bPos[o + 5] = -rho * usin[q + 1];
+            o += 6;
+          }
+          const sg = F.B >= 0 ? 1 : -1;
+          for (let q = 0; q < 2; q++) {
+            const al = kk * GOLD + ci * 1.3 + q * Math.PI;
+            tmpD.set(-Math.sin(al) * sg, 0, -Math.cos(al) * sg);
+            tmpQ.setFromUnitVectors(UP, tmpD);
+            tmpM.compose(tmpP.set(rho * Math.cos(al), y, -rho * Math.sin(al)), tmpQ, tmpS.set(1, 1, 1));
+            bCones.setMatrixAt(nr * 2 + q, tmpM); bCones.setColorAt(nr * 2 + q, tmpCol.setRGB(rgb[0], rgb[1], rgb[2]));
+          }
+          nr++;
+        }
+      });
+      bGeo.setDrawRange(0, nr * RSEG * 2);
+      bGeo.attributes.position.needsUpdate = true; bGeo.attributes.color.needsUpdate = true;
+      bCones.count = nr * 2; bCones.instanceMatrix.needsUpdate = true; bCones.instanceColor.needsUpdate = true;
+    }
+    if (markGroup.visible) {
+      markOut.n = markIn.n = 0;
+      // many latitudes; each kept level gives one mark per side
+      for (const th of CONES) {
+        const s = Math.sin(th), c = Math.cos(th);
+        for (let j = 0; j < fronts.length; j += 2) {
+          const r = fronts[j], kk = fronts[j + 1];
+          
+          const rho = r * s, y = r * c;
+          fields(rho, y, phase);
+          const bw = ringW(r, s); if (bw < 0.02) continue;
+          // at +x, phi-hat = -z (into the screen); at -x, phi-hat = +z (out of it)
+          putMark(F.B >= 0 ? markIn : markOut, rho, y, bw);
+          putMark(F.B >= 0 ? markOut : markIn, -rho, y, bw);
+        }
+      }
+      for (const mk of [markOut, markIn]) { mk.geo.setDrawRange(0, mk.n); mk.geo.attributes.position.needsUpdate = true; mk.geo.attributes.color.needsUpdate = true; }
+    }
+  }
+  calibrateB();
+
+  // ---------- Guides for the "one vertical slice + one horizontal disk" option ----------
+  const sliceGuides = new THREE.Group(); sliceGuides.visible = false; scene.add(sliceGuides);
+  (function () {
+    const fillMat = () => new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false });
+    const ringPts = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * 2 * Math.PI; ringPts.push(new THREE.Vector3(R * Math.cos(a), R * Math.sin(a), 0)); }
+    const mkGuide = (rotX) => {
+      const g = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 96), fillMat()); disc.renderOrder = -3;
+      const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(ringPts), new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 }));
+      g.add(disc, edge); g.rotation.x = rotX; return g;
+    };
+    sliceGuides.add(mkGuide(0), mkGuide(-Math.PI / 2));
+  })();
+
+  // ---------- Radiation pattern ----------
+  const patPts = [];
+  for (let i = 0; i <= 48; i++) { const th = i / 48 * Math.PI, f = 3.2 * Math.pow(Math.sin(th), 2); patPts.push(new THREE.Vector2(f * Math.sin(th), f * Math.cos(th))); }
+  const pattern = new THREE.Mesh(new THREE.LatheGeometry(patPts, 48),
+    new THREE.MeshPhysicalMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+  pattern.visible = false; scene.add(pattern);
+
+  // ---------- Cut along the Poynting direction ----------
+  // A ray from the dipole at polar angle theta (from the axis) and azimuth alpha. In the wave zone the
+  // Poynting vector S = E x B / mu0 points along it. Along the ray we draw the instantaneous field vectors
+  // as hatching, with their envelopes, like the textbook picture of a travelling wave:
+  //   E = E_r r-hat + E_theta theta-hat  (in the meridian plane, blue hatching + envelope),
+  //   B = B_phi phi-hat                  (perpendicular to it, red filled ribbon + envelope).
+  // Both use the same scale (c = 1, so |E| = |B| in the far zone). With "compensate 1/r" the curves
+  // show r*E and r*B, whose envelope is constant in the far zone; otherwise the true 1/r fall-off.
+  const CUT_R0 = 0.9, CUT_NS = 180, cutGroup = new THREE.Group(); scene.add(cutGroup);
+  let cutTh = 90 * Math.PI / 180, cutAz = 0, cutComp = true;
+  const cutRayMat = new THREE.LineBasicMaterial({ color: 0x0f172a });
+  const cutRay = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), cutRayMat);
+  const mkLine = (n, color, segs) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const l = segs ? new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75 }))
+                   : new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+    l.frustumCulled = false; return l;
+  };
+  const eEnv = mkLine(CUT_NS, 0x1d4ed8, false), eHatch = mkLine(CUT_NS * 2, 0x2563eb, true);
+  const bEnv = mkLine(CUT_NS, 0xb91c1c, false), bHatch = mkLine(CUT_NS * 2, 0xdc2626, true);
+  const bFillGeo = new THREE.BufferGeometry();
+  bFillGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(CUT_NS * 2 * 3), 3));
+  const fidx = []; for (let i = 0; i < CUT_NS - 1; i++) { const a = 2 * i; fidx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  bFillGeo.setIndex(fidx);
+  const bFill = new THREE.Mesh(bFillGeo, new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+  bFill.frustumCulled = false;
+  const eFillGeo = new THREE.BufferGeometry();
+  eFillGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(CUT_NS * 2 * 3), 3));
+  eFillGeo.setIndex(fidx);
+  const eFill = new THREE.Mesh(eFillGeo, new THREE.MeshBasicMaterial({ color: 0x2563eb, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+  eFill.frustumCulled = false;
+  const sArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1.4, 0x16a34a, 0.36, 0.2);
+  function textSprite(txt, color) {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+    const g = cv.getContext('2d'); g.fillStyle = color; g.font = 'bold italic 44px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(txt, 64, 34);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false }));
+    sp.scale.set(0.8, 0.4, 1); sp.renderOrder = 6; return sp;
+  }
+  const lblE = textSprite('E', '#1d4ed8'), lblB = textSprite('B', '#b91c1c'), lblS = textSprite('S', '#16a34a');
+  cutGroup.add(cutRay, eFill, bFill, eHatch, bHatch, eEnv, bEnv, sArrow, lblE, lblB, lblS);
+  const cutBox = document.getElementById('probe-box');
+  const soft = v => 2.3 * Math.tanh(v / 2.3);
+  function updateCut() {
+    const s = Math.sin(cutTh), c = Math.cos(cutTh), ca = Math.cos(cutAz), sa = Math.sin(cutAz);
+    const n = [s * ca, c, -s * sa], rh = [ca, 0, -sa], th = [c * ca, -s, -c * sa], ph = [-sa, 0, -ca];
+    const ep = eEnv.geometry.attributes.position.array, eh = eHatch.geometry.attributes.position.array;
+    const bp = bEnv.geometry.attributes.position.array, bh = bHatch.geometry.attributes.position.array;
+    const bf = bFillGeo.attributes.position.array, efa = eFillGeo.attributes.position.array;
+    const norm = 1.6 / (k * k);
+    let endE = 0, endB = 0, nh = 0;
+    for (let i = 0; i < CUT_NS; i++) {
+      const r = CUT_R0 + (R - CUT_R0) * i / (CUT_NS - 1);
+      fields(Math.max(r * s, 1e-4), r * c, phase);
+      const w = norm * (cutComp ? r : 4);
+      const er = F.Er * w, et = F.Eth * w, bb = F.B * w;
+      const em = Math.hypot(er, et), es = em > 1e-9 ? soft(em) / em : 0, bs = soft(bb);
+      const ex = (er * n[0] + et * th[0]) * es, ey = (er * n[1] + et * th[1]) * es, ez = (er * n[2] + et * th[2]) * es;
+      const px = r * n[0], py = r * n[1], pz = r * n[2], o = i * 3, o2 = i * 6;
+      ep[o] = px + ex; ep[o + 1] = py + ey; ep[o + 2] = pz + ez;
+      const qx = px + bs * ph[0], qy = py, qz = pz + bs * ph[2];
+      bp[o] = qx; bp[o + 1] = qy; bp[o + 2] = qz;
+      if (i % 3 === 0) { // hatching every 3rd sample keeps it readable
+        const h = nh * 6; nh++;
+        eh[h] = px; eh[h + 1] = py; eh[h + 2] = pz; eh[h + 3] = px + ex; eh[h + 4] = py + ey; eh[h + 5] = pz + ez;
+        bh[h] = px; bh[h + 1] = py; bh[h + 2] = pz; bh[h + 3] = qx; bh[h + 4] = qy; bh[h + 5] = qz;
+      }
+      efa[o2] = px; efa[o2 + 1] = py; efa[o2 + 2] = pz; efa[o2 + 3] = px + ex; efa[o2 + 4] = py + ey; efa[o2 + 5] = pz + ez;
+      bf[o2] = px; bf[o2 + 1] = py; bf[o2 + 2] = pz; bf[o2 + 3] = qx; bf[o2 + 4] = qy; bf[o2 + 5] = qz;
+      if (i === CUT_NS - 1) { endE = Math.abs(F.Eth); endB = Math.abs(F.B); }
+    }
+    eHatch.geometry.setDrawRange(0, nh * 2); bHatch.geometry.setDrawRange(0, nh * 2);
+    for (const l of [eEnv, eHatch, bEnv, bHatch]) l.geometry.attributes.position.needsUpdate = true;
+    bFillGeo.attributes.position.needsUpdate = eFillGeo.attributes.position.needsUpdate = true;
+    const ra = cutRay.geometry.attributes.position.array;
+    ra[0] = 0; ra[1] = 0; ra[2] = 0; ra[3] = (R + 0.6) * n[0]; ra[4] = (R + 0.6) * n[1]; ra[5] = (R + 0.6) * n[2];
+    cutRay.geometry.attributes.position.needsUpdate = true;
+    // time-averaged S is always outward (and vanishes along the axis); arrow shown beyond the ray end
+    sArrow.position.set((R + 0.3) * n[0], (R + 0.3) * n[1], (R + 0.3) * n[2]);
+    sArrow.setDirection(tmpD.set(n[0], n[1], n[2]));
+    sArrow.visible = s > 0.05;
+    lblS.position.set((R + 1.4) * n[0] + 0.3 * th[0], (R + 1.4) * n[1] + 0.3 * th[1], (R + 1.4) * n[2] + 0.3 * th[2]);
+    const lr = R - 0.7;
+    lblE.position.set(lr * n[0] - 2.0 * th[0], lr * n[1] - 2.0 * th[1], lr * n[2] - 2.0 * th[2]);
+    lblB.position.set(lr * n[0] + 2.0 * ph[0], lr * n[1], lr * n[2] + 2.0 * ph[2]);
+    const kR = k * R, ratio = endB > 1e-6 ? (endE / endB).toFixed(2) : '&ndash;';
+    cutBox.innerHTML = `Radiated intensity in this direction &prop; sin<sup>2</sup>&theta; = ${(s * s).toFixed(2)} of the maximum (equator).<br>` +
+      `Near the dipole E has a radial part (E<sub>r</sub> &prop; 1/r<sup>3</sup>) and E, B are out of step by 90&deg;: energy sloshes back and forth. ` +
+      `Far out (kR = ${kR.toFixed(1)} at the end) E &perp; B &perp; S, in phase, |E<sub>&theta;</sub>|/|B<sub>&phi;</sub>| = ${ratio} &rarr; 1.`;
+  }
+
+  // ---------- Equal-flux surfaces: revolved 2D contours, built on the GPU ----------
+  // Blue: Psi = const (tori; E-flux between neighbours is equal). Red: H = const (spheres; B-flux between neighbours is equal).
+  // One instance = one segment (rho, y, alpha) -> (rho, y, alpha) of the meridian half-plane; the vertex shader revolves it
+  // about the axis. alpha ~ 1 - exp(-4|F|/k^2): surfaces fade with distance, red ones vanish at the poles (B ~ sin(theta)).
+  const NPHI = 64, SE = 12000, SB = 2000;
+  let surfMode = true, wedge = 90;
+  const surfU = { uPhi0: { value: 0 }, uArc: { value: 2 * Math.PI }, uOp: { value: 1 } };
+  const surfBase = new THREE.InstancedBufferGeometry();
+  (function () {
+    const side = [], u = [], idx = [];
+    for (let i = 0; i <= NPHI; i++) { side.push(0, 1); u.push(i / NPHI, i / NPHI); }
+    for (let i = 0; i < NPHI; i++) { const a = 2 * i; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    surfBase.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(side.length * 3), 3));
+    surfBase.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
+    surfBase.setAttribute('aU', new THREE.Float32BufferAttribute(u, 1));
+    surfBase.setIndex(idx);
+  })();
+  const SURF_VS = `attribute float aSide; attribute float aU; attribute vec3 aA; attribute vec3 aB;
+    uniform float uPhi0; uniform float uArc; varying float vA; varying float vN;
+    void main() {
+      vec3 p = mix(aA, aB, aSide);
+      float ph = uPhi0 + aU * uArc, cp = cos(ph), sp = sin(ph);
+      vec2 t = aB.xy - aA.xy; vec2 n2 = vec2(t.y, -t.x) / max(length(t), 1e-6);
+      vN = abs(normalize(normalMatrix * vec3(n2.x * cp, n2.y, -n2.x * sp)).z); vA = p.z;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x * cp, p.y, -p.x * sp, 1.0);
+    }`;
+  const SURF_FS = `uniform vec3 uCol; uniform float uOp; uniform float uMax; varying float vA; varying float vN;
+    void main() { gl_FragColor = vec4(uCol, uMax * vA * uOp * (0.5 + 0.5 * (1.0 - vN))); }`;
+  const LINE_FS = `uniform vec3 uCol; varying float vA; varying float vN;
+    void main() { gl_FragColor = vec4(uCol, 0.85 * min(1.0, 1.6 * vA)); }`;
+  function makeSurf(color, cap, amax) {
+    const g = surfBase.clone(), a = new Float32Array(cap * 3), b = new Float32Array(cap * 3);
+    const A = new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage);
+    const B = new THREE.InstancedBufferAttribute(b, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aA', A); g.setAttribute('aB', B); g.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uCol: { value: new THREE.Color(color) }, uMax: { value: amax } }, surfU),
+      vertexShader: SURF_VS, fragmentShader: SURF_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+    // the same instances drawn as lines at the two edges of the wedge (u = 0 and u = 1): sections of the surfaces by the cut planes
+    const lg = new THREE.InstancedBufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+    lg.setAttribute('aSide', new THREE.Float32BufferAttribute([0, 1, 0, 1], 1));
+    lg.setAttribute('aU', new THREE.Float32BufferAttribute([0, 0, 1, 1], 1));
+    lg.setIndex([0, 1, 2, 3]); lg.setAttribute('aA', A); lg.setAttribute('aB', B); lg.instanceCount = 0;
+    const line = new THREE.LineSegments(lg, new THREE.ShaderMaterial({ uniforms: Object.assign({ uCol: { value: new THREE.Color(color) } }, surfU),
+      vertexShader: SURF_VS, fragmentShader: LINE_FS, transparent: true, depthWrite: false }));
+    line.frustumCulled = false; line.renderOrder = 3; mesh.add(line);
+    return { mesh, g, lg, line, a, b, A, B };
+  }
+  const eS = makeSurf(0x2563eb, SE, 0.16), bS = makeSurf(0xdc2626, SB, 0.22);
+  eS.mesh.renderOrder = 1; bS.mesh.renderOrder = 2;
+  // radial window: 1 inside 0.35 R, smoothly (zero slope) down to exactly 0 at r = R -> surfaces vanish inside a sphere, not the square grid
+  const win = r => { const t = Math.min(1, Math.max(0, (r - 0.35 * R) / (0.65 * R))); return 1 - t * t * (3 - 2 * t); };
+  const BG = [0xf8 / 255, 0xfa / 255, 0xfc / 255], rgb = [0, 0, 0], tmpCol = new THREE.Color();
+  const colE = new THREE.Color(0x2563eb), colA = new THREE.Color(0x1e3a8a), colB = new THREE.Color(0xdc2626);
+  // fade by blending the colour into the (uniform) background: w = 1 full colour, w = 0 invisible
+  const mixBG = (c, w, o, arr) => { arr[o] = BG[0] + (c.r - BG[0]) * w; arr[o + 1] = BG[1] + (c.g - BG[1]) * w; arr[o + 2] = BG[2] + (c.b - BG[2]) * w; };
+  // B-ring weight: radial window x local phase factor |B| r / (k^2 sin(theta)) (= |cos(wt-kr)| in the wave zone), floor 0.15:
+  // equal-flux rings are bright on the B crests and faint at the nodes, so the wave fronts stay visible
+  const ringW = (r, s) => win(r) * (0.15 + 0.85 * Math.min(1, Math.abs(F.B) * r / (k * k * s)));
+  const magE = (x, y) => { fields(Math.max(x, 1e-3), y, phase); return (1 - Math.exp(-4 * Math.hypot(F.Er, F.Eth) / (k * k))) * win(Math.hypot(x, y)); };
+  const magB = (x, y) => { fields(Math.max(x, 1e-3), y, phase); return (1 - Math.exp(-4 * Math.abs(F.B) / (k * k))) * win(Math.hypot(x, y)); };
+  function put(S, m, x0, y0, a0, x1, y1, a1) { const q = 3 * m; S.a[q] = x0; S.a[q + 1] = y0; S.a[q + 2] = a0; S.b[q] = x1; S.b[q + 1] = y1; S.b[q + 2] = a1; }
+  function flush(S, m) { S.g.instanceCount = S.lg.instanceCount = m; S.A.needsUpdate = S.B.needsUpdate = true; }
+  function updateESurf() { // reuses the contour segments of updateLines (right half-plane only)
+    const n = lineGeo.drawRange.count / 2; let m = 0;
+    for (let i = 0; i < n && m < SE; i++) {
+      const o = 6 * i, x0 = linePos[o], y0 = linePos[o + 1], x1 = linePos[o + 3], y1 = linePos[o + 4];
+      if (x0 + x1 > 0 && (x0 * x0 + y0 * y0 < R * R || x1 * x1 + y1 * y1 < R * R)) put(eS, m++, x0, y0, magE(x0, y0), x1, y1, magE(x1, y1));
+    }
+    flush(eS, m);
+  }
+  function updateBSurf() { // every H level is a sphere r = const
+    findFronts(); let m = 0; const NA = 48;
+    for (let j = 0; j < fronts.length; j += 2) {
+      const r = fronts[j];
+      for (let i = 0; i < NA && m < SB; i++) {
+        const t0 = i / NA * Math.PI, t1 = (i + 1) / NA * Math.PI, x0 = r * Math.sin(t0), y0 = r * Math.cos(t0), x1 = r * Math.sin(t1), y1 = r * Math.cos(t1);
+        put(bS, m++, x0, y0, magB(x0, y0), x1, y1, magB(x1, y1));
+      }
+    }
+    flush(bS, m);
+  }
+  function setWedge() { // the removed wedge always faces the camera
+    const w = wedge * Math.PI / 180;
+    surfU.uPhi0.value = Math.atan2(-camera.position.z, camera.position.x) + w / 2; surfU.uArc.value = 2 * Math.PI - w;
+  }
+
+  // ---------- Dipole oscillation ----------
+  function updateDipole() {
+    const q = Math.cos(phase), I = -Math.sin(phase);
+    [q, -q].forEach((v, i) => {
+      const d = dip[i], a = Math.abs(v), col = v >= 0 ? cP : cM;
+      d.m.material.color.copy(cN).lerp(col, a);
+      d.m.material.emissive.copy(col).multiplyScalar(0.35 * a);
+      d.m.scale.setScalar(0.85 + 0.3 * a);
+      d.halo.material.color.copy(col); d.halo.material.opacity = 0.22 * a;
+      d.halo.scale.setScalar(0.7 + 0.5 * a);
+      d.sp.material.map = v >= 0 ? texP : texM;
+      d.sp.material.opacity = 0.15 + 0.85 * a;
+    });
+    // positive carriers displaced by ~ q(t): they pile toward the sphere that is charging up
+    carriers.forEach(m => { m.position.set(0, m.userData.y0 + 0.1 * q, 0); });
+    const ai = Math.abs(I);
+    arrI.visible = ai > 0.08;
+    if (arrI.visible) { arrI.setDirection(tmpD.set(0, I > 0 ? 1 : -1, 0)); arrI.setLength(0.15 + 0.55 * ai, 0.14, 0.1); arrI.position.set(-0.3, I > 0 ? -0.35 * ai : 0.35 * ai, 0); }
+    lblI.material.opacity = ai;
+  }
+
+  // ---------- UI ----------
+  function setView(v) {
+    viewMode = v;
+    ['3d', 'vert', 'horiz'].forEach(id => document.getElementById('btn-' + id).classList.toggle('active', id === v));
+    if (v === '3d') camera.position.set(11.5, 7.5, 13.5);
+    else if (v === 'vert') camera.position.set(0, 0, 24);
+    else camera.position.set(0, 24, 0.01);
+    controls.target.set(0, 0, 0); controls.update();
+    applyViewState();
+  }
+  // Which parts are shown depends on the view and on the "vertical slice + horizontal disk" option (3D view only).
+  function applyViewState() {
+    const v = viewMode, sl = (v === '3d' && sliceMode);
+    const multi = (v === 'horiz') || (v === '3d' && !sl);
+    planes[1].visible = planes[2].visible = multi;
+    vecMeshes[1].visible = vecMeshes[2].visible = multi;
+    markGroup.visible = (v === 'vert') || sl;
+    ringGroup.visible = (v !== 'vert');
+    ringEquatorOnly = (v === 'horiz') || sl;
+    sliceGuides.visible = sl;
+    $('chk-slice').disabled = (v !== '3d');
+    $('chk-slice').parentElement.style.opacity = (v !== '3d') ? 0.5 : 1;
+  }
+  function togglePause() { paused = !paused; document.getElementById('btn-play').textContent = paused ? 'Play' : 'Pause'; }
+  $('lam-slider').oninput = e => { lambda = +e.target.value; k = 2 * Math.PI / lambda; $('lam-val').textContent = lambda.toFixed(1); calibrateB(); };
+  $('spd-slider').oninput = e => { speed = +e.target.value; $('spd-val').innerHTML = speed.toFixed(1) + '&times;'; };
+  $('den-slider').oninput = e => { const v = +e.target.value; dLevel = 1.2 / v; lineStep = Math.max(1, Math.round(v / 3)); $('den-val').textContent = v; };
+  $('bden-slider').oninput = e => { bTarget = +e.target.value; calibrateB(); $('bden-val').textContent = e.target.value; };
+  $('pt-slider').oninput = e => { cutTh = +e.target.value * Math.PI / 180; $('pt-val').innerHTML = e.target.value + '&deg;'; };
+  $('pa-slider').oninput = e => { cutAz = +e.target.value * Math.PI / 180; $('pa-val').innerHTML = e.target.value + '&deg;'; };
+  function applyDim() {
+    const d = cutGroup.visible && $('chk-dim').checked;
+    lineMat.opacity = d ? 0.3 : 0.8; vecMat.opacity = d ? 0.35 : 1;
+    bLines.material.opacity = d ? 0.3 : 1; bCones.material.opacity = d ? 0.35 : 1;
+  }
+  $('chk-dim').onchange = applyDim;
+  $('chk-comp').onchange = e => { cutComp = e.target.checked; };
+  $('chk-cut').onchange = e => { cutGroup.visible = e.target.checked; $('probe-box').style.display = e.target.checked ? '' : 'none'; applyDim(); };
+  // in surface mode E / B checkboxes switch the blue / red surfaces instead of the lines / rings
+  function syncVis() {
+    const sm = surfMode, e = $('chk-e').checked, v = $('chk-vec').checked, b = $('chk-b').checked;
+    eGroup.visible = e && !sm; vecGroup.visible = bCones.visible = v && !sm; bGroup.visible = b && !sm;
+    eS.mesh.visible = e && sm; bS.mesh.visible = b && sm;
+  }
+  $('chk-e').onchange = $('chk-vec').onchange = $('chk-b').onchange = syncVis;
+  $('chk-surf').onchange = e => { surfMode = e.target.checked; syncVis(); };
+  $('wedge-slider').oninput = e => { wedge = +e.target.value; $('wedge-val').innerHTML = e.target.value + '&deg;'; eS.line.visible = bS.line.visible = wedge > 0; };
+  $('sop-slider').oninput = e => { surfU.uOp.value = +e.target.value; $('sop-val').innerHTML = (+e.target.value).toFixed(1) + '&times;'; };
+  $('chk-heat').onchange = e => { heatGroup.visible = e.target.checked; };
+  $('chk-slice').onchange = e => { sliceMode = e.target.checked; applyViewState(); };
+  $('chk-pat').onchange = e => { pattern.visible = e.target.checked; };
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  syncVis(); applyDim(); applyViewState();
+  let last = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!paused) phase += dt * speed * C0 * k;
+    updateDipole();
+    if (eGroup.visible || eS.mesh.visible) updateLines();
+    if (vecGroup.visible) updateVec();
+    if (bGroup.visible) updateB();
+    if (eS.mesh.visible) updateESurf();
+    if (bS.mesh.visible) updateBSurf();
+    if (surfMode) setWedge();
+    if (heatGroup.visible) updateHeat();
+    if (cutGroup.visible) updateCut();
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
+</script>
+</body>
+</html>
