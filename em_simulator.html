@@ -456,6 +456,7 @@
         <div class="tabs-grid">
           <button id="tab-single" class="ctrl-btn" onclick="setDipoleMode('single')">Single Dipole</button>
           <button id="tab-crossed" class="ctrl-btn active" onclick="setDipoleMode('crossed')">Crossed Dipoles (2)</button>
+          <button id="tab-interf" class="ctrl-btn span-2" onclick="setDipoleMode('interf')">Two Spaced Dipoles (interference)</button>
         </div>
       </div>
 
@@ -466,6 +467,30 @@
           <button id="btn-vert" class="ctrl-btn" onclick="setView('vert')">Vertical (XY)</button>
           <button id="btn-horiz" class="ctrl-btn" onclick="setView('horiz')">Horizontal (XZ)</button>
         </div>
+      </div>
+
+      <div class="control-group" id="interf-group" style="display:none">
+        <div class="control-label"><span>Two Synchronous Dipoles</span></div>
+        <div class="control-sublabel"><span>Separation d (in &lambda;)</span><span class="val-num" id="isep-val">2.0&lambda;</span></div>
+        <input type="range" id="isep-slider" min="0" max="4" step="0.1" value="2">
+        <div class="control-sublabel"><span>Phase shift of 2nd dipole</span><span class="val-num" id="iph-val">0&deg;</span></div>
+        <input type="range" id="iph-slider" min="-180" max="180" step="5" value="0">
+        <div class="btn-row">
+          <button class="ctrl-btn preset" onclick="setIPhase(0)">0&deg; (in phase)</button>
+          <button class="ctrl-btn preset" onclick="setIPhase(90)">90&deg;</button>
+          <button class="ctrl-btn preset" onclick="setIPhase(180)">180&deg; (anti)</button>
+        </div>
+        <div class="control-sublabel"><span>Relief height</span><span class="val-num" id="ihh-val">1.0&times;</span></div>
+        <input type="range" id="ihh-slider" min="0.2" max="2.5" step="0.1" value="1">
+        <label class="checkbox-row"><input type="checkbox" id="chk-iamp"> <span>Colour by time-averaged amplitude (nodal lines)</span></label>
+        <label class="checkbox-row"><input type="checkbox" id="chk-icomp" checked> <span>Compensate 1/r (equal far-zone height)</span></label>
+        <div class="control-sublabel"><span>Scene radius (far zone)</span><span class="val-num" id="irad-val">24</span></div>
+        <input type="range" id="irad-slider" min="8" max="40" step="2" value="24">
+        <label class="checkbox-row" style="font-weight:700"><input type="checkbox" id="chk-iprobe" checked> <span>Probe ray + far-field ring</span></label>
+        <div class="control-sublabel"><span>Probe direction &gamma; (0&deg; = along the line of dipoles)</span><span class="val-num" id="ipr-val">90.0&deg;</span></div>
+        <input type="range" id="ipr-slider" min="0" max="180" step="0.5" value="90">
+        <div class="btn-row"><button class="ctrl-btn preset" onclick="snapNull()">Snap to nearest minimum</button></div>
+        <div class="probe-box" id="iprobe-box"></div>
       </div>
 
       <div class="control-group" id="pol-group">
@@ -487,17 +512,37 @@
           <button id="btn-play" class="ctrl-btn" onclick="togglePause()">Pause</button>
           <button id="btn-save" class="ctrl-btn" onclick="saveAsHtml()">Save .html</button>
         </div>
-        <div class="control-sublabel"><span id="lbl-lam">Wavelength (&lambda;)</span><span class="val-num" id="lam-val">14.0</span></div>
-        <input type="range" id="lam-slider" min="4" max="16" step="0.5" value="14">
+        <div class="control-sublabel"><span id="lbl-lam">Wavelength (&lambda;)</span><span class="val-num" id="lam-val">9.5</span></div>
+        <input type="range" id="lam-slider" min="4" max="16" step="0.5" value="9.5">
         <div class="control-sublabel"><span id="lbl-spd">Animation Speed</span><span class="val-num" id="spd-val">1.2&times;</span></div>
         <input type="range" id="spd-slider" min="0.1" max="2" step="0.1" value="1.2">
-        <div class="control-sublabel"><span id="lbl-eden">E Field Line Density</span><span class="val-num" id="den-val">7</span></div>
-        <input type="range" id="den-slider" min="3" max="12" step="1" value="7">
-        <div class="control-sublabel"><span id="lbl-bden">B Field Line Density</span><span class="val-num" id="bden-val">12</span></div>
-        <input type="range" id="bden-slider" min="2" max="16" step="1" value="12">
+        <div class="control-sublabel"><span id="lbl-eden">E Field Line Density</span><span class="val-num" id="den-val">9</span></div>
+        <input type="range" id="den-slider" min="3" max="12" step="1" value="9">
+        <div class="control-sublabel"><span id="lbl-bden">B Field Line Density</span><span class="val-num" id="bden-val">9</span></div>
+        <input type="range" id="bden-slider" min="2" max="16" step="1" value="9">
       </div>
 
-      <div class="control-group">
+      <div class="control-group" id="grp-surf">
+        <label class="checkbox-row" style="font-weight:700"><input type="checkbox" id="chk-surf" checked> <span>Equal-flux surfaces (E: tori, B: spheres)</span></label>
+        <div class="control-sublabel"><span>Surface cutaway (wedge facing the camera)</span><span class="val-num" id="wedge-val">90&deg;</span></div>
+        <input type="range" id="wedge-slider" min="0" max="180" step="5" value="90">
+        <div class="control-sublabel"><span>E surfaces opacity</span><span class="val-num" id="sope-val">3.0&times;</span></div>
+        <input type="range" id="sope-slider" min="0.2" max="4" step="0.1" value="3">
+        <div class="control-sublabel"><span>B surfaces opacity</span><span class="val-num" id="sopb-val">1.5&times;</span></div>
+        <input type="range" id="sopb-slider" min="0.2" max="3" step="0.1" value="1.5">
+        <label class="checkbox-row"><input type="checkbox" id="chk-sarr" checked> <span id="sarr-lbl">Arrows on section lines</span></label>
+        <div class="subtitle" id="surf-note" style="display:none">Circular / elliptical: the red spheres are exact (B-lines are circles around M(r,t)). The E-lines are open spirals, so closed equal-flux E surfaces do not exist. E is shown as one spiral phase sheet; the stream surface is available for pure circular polarization only.</div>
+        <div id="esurf-row" style="display:none">
+          <div class="control-sublabel"><span>E surfaces in circular / elliptical</span></div>
+          <select id="esurf-mode" style="width:100%;padding:4px;font-size:12px">
+            <option value="phase" selected>Spiral phase sheets: phi - alpha(r,t) = const</option>
+            <option value="stream">Stream surface: E-lines from the rotation axis</option>
+            <option value="lines">Lines only</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="control-group" id="grp-lines">
         <label class="checkbox-row"><input type="checkbox" id="chk-e" checked> <span id="lbl-chk-e">Electric field lines (E)</span></label>
         <label class="checkbox-row"><input type="checkbox" id="chk-vec" checked> <span id="lbl-chk-vec">Direction arrows E and B</span></label>
         <label class="checkbox-row"><input type="checkbox" id="chk-b" checked> <span id="lbl-chk-b">Magnetic field lines (B)</span></label>
@@ -506,7 +551,7 @@
         <label class="checkbox-row"><input type="checkbox" id="chk-pat"> <span id="lbl-chk-pat">Radiation pattern</span></label>
       </div>
 
-      <div class="control-group">
+      <div class="control-group" id="grp-probe">
         <div class="control-label">
           <label class="checkbox-row" style="font-weight:700"><input type="checkbox" id="chk-cut" checked> <span id="lbl-chk-cut">Probe along Poynting S</span></label>
           <button class="ctrl-btn preset" id="btn-to-z" onclick="pointProbeZ()">To viewer (+Z)</button>
@@ -1279,9 +1324,11 @@
     if (isSlice) {
       const seeds = [{ x: 0, y: 0, z: 0, isVertPlane: true }], n = 3 * absLevel, cum = [0];
       for (let i = 0; i < samples; i++) { computeSolenoidB((i + 0.5) * dr, 0, 0, 1.0, bVec); cum.push(cum[i] + Math.max(0, bVec.y) * dr); }
-      const total = cum[samples];
-      for (let j = 0; j < n; j++) {
-        const target = ((j + 0.5) / n) * total; let i = 0;
+      // Equal in-plane flux between neighbours, including the axis line: the axis line is j = 0, the others sit at j * step
+      // (the old cell-centred targets (j + 0.5) put the first pair only half a step away from the axis line -> a false density peak)
+      const total = cum[samples], step = total / (n + 0.5);
+      for (let j = 1; j <= n; j++) {
+        const target = j * step; let i = 0;
         while (i < samples - 1 && cum[i + 1] < target) i++;
         const rho = (i + (target - cum[i]) / Math.max(1e-12, cum[i + 1] - cum[i])) * dr;
         seeds.push({ x: rho, y: 0, z: 0, isVertPlane: true }, { x: -rho, y: 0, z: 0, isVertPlane: true });
@@ -3730,9 +3777,9 @@
   //   Z = viewer axis (Poynting vector of circularly polarized wave points along +/-Z)
   const R = 8, N = 96, C0 = 1.5;
   let dipoleMode = 'crossed'; // 'single' | 'crossed'
-  let lambda = 14, k = 2 * Math.PI / lambda, speed = 1.2, paused = false, phase = 0;
+  let lambda = 9.5, k = 2 * Math.PI / lambda, speed = 1.2, paused = false, phase = 0;
   let deltaDeg = 90, delta = Math.PI / 2, amp2 = 1.0;
-  let eDen = 7, dLevel = 1.2 / 7, lineStep = Math.max(1, Math.round(7 / 3));
+  let eDen = 9, dLevel = 1.2 / 7, lineStep = Math.max(1, Math.round(7 / 3));
   let bTarget = 12;
   let viewMode = '3d', sliceMode = false, ringEquatorOnly = false;
 
@@ -4459,10 +4506,12 @@
       for (let m = 0; m < NH - 1; m++) tot += Math.abs(Hs[m + 1] - Hs[m]);
     }
     dH = tot / 16 / bTarget;
-    buildIUTable();
+    buildIUTable(); buildCones();
   }
 
-  const CONES_A = [30, 60, 90, 120, 150].map(d => d * Math.PI / 180);
+  // Rings sit on the lattice (sphere H = const) x (cone cos(theta) = const, equal steps): equal flux per ring, density ~ |B|
+  let CONES_A = [];
+  function buildCones() { const n = 2 * Math.round(bTarget / 3) + 1; CONES_A = []; for (let j = 0; j < n; j++) CONES_A.push(Math.acos((j - (n - 1) / 2) * 2 / n)); }
   const RAYS = []; for (let d = 3; d < 180; d += 6) RAYS.push(d * Math.PI / 180);
   const MAXR = 450, RSEG = 64, MAXDOT = 3200, GOLD = 2.399963;
 
@@ -4539,6 +4588,21 @@
           fronts.push(BR0 + (m + ((kk + 0.5) * dHAdj - h0) / (h1 - h0)) * HDR, kk);
         }
       }
+    } else if (isCircPol() && surfMode) {
+      // Pure circular, surface mode only (line mode keeps the flux-based rings): one front per half-wave = spheres where the retarded dipole moment M(r,t) points along +/-x (azimuth alpha = 0 mod pi)
+      let prev = 0, acc = 0, pu = 0;
+      for (let m = 0; m < NH; m++) {
+        evalM(BR0 + m * HDR, phase, _mTmp);
+        const a = Math.atan2(_mTmp[1], _mTmp[0]);
+        if (m === 0) acc = a; else { let d = a - prev; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); acc += d; }
+        prev = a;
+        const u = acc / Math.PI;
+        if (m > 0 && Math.floor(u) !== Math.floor(pu)) {
+          const nn = u > pu ? Math.floor(u) : Math.floor(pu);
+          fronts.push(BR0 + (m - 1 + (nn - pu) / (u - pu)) * HDR, nn);
+        }
+        pu = u;
+      }
     } else {
       // Generalized monotonic flux-phase wavefronts for elliptical / circular polarization
       for (let m = 0; m < NH; m++) iuVals[m] = evalIU(phase - k * (BR0 + m * HDR));
@@ -4571,8 +4635,9 @@
           const th = cones[ci], s = Math.sin(th), c = Math.cos(th);
           for (let j = 0; j < fronts.length && nr < MAXR; j += 2) {
             const r = fronts[j], kk = fronts[j + 1];
-            if (!keep(kk, s)) continue;
-            const wB = smoothstep01(BR0, BR0 + 0.55, r) * smoothstep01(R - 0.04, R - 1.50, r);
+            fieldsLinear(r * s, r * c, phase, ampScale);
+            // brightness ~ local phase factor |B| r / (k^2 sin(theta)): wave fronts stay visible
+            const wB = smoothstep01(BR0, BR0 + 0.55, r) * smoothstep01(R - 0.04, R - 1.50, r) * (0.15 + 0.85 * Math.min(1, Math.abs(EV.Bphi) * r / (k * k * s * ampScale)));
             if (wB <= 0.02) continue;
             const cr = wr + (rr - wr) * wB, cg = wg + (rg - wg) * wB, cb = wb + (rb - wb) * wB;
 
@@ -4611,12 +4676,13 @@
           const th = cones[ci], s = Math.sin(th), c = Math.cos(th);
           for (let j = 0; j < fronts.length && nr < MAXR; j += 2) {
             const r = fronts[j], kk = fronts[j + 1];
-            if (!keep(kk, s)) continue;
-            const wB = smoothstep01(BR0, BR0 + 0.55, r) * smoothstep01(R - 0.04, R - 1.50, r);
+            let wB = smoothstep01(BR0, BR0 + 0.55, r) * smoothstep01(R - 0.04, R - 1.50, r);
             if (wB <= 0.02) continue;
             evalM(r, phase, _mTmp);
             const mm = Math.hypot(_mTmp[0], _mTmp[1]);
             if (mm < 1e-8) continue;
+            wB *= 0.15 + 0.85 * Math.min(1, mm * r / (k * k));
+            if (wB <= 0.02) continue;
             const cr = wr + (rr - wr) * wB, cg = wg + (rg - wg) * wB, cb = wb + (rb - wb) * wB;
             const mx = _mTmp[0] / mm, my = _mTmp[1] / mm;
             const e1x = my, e1y = -mx;
@@ -4662,11 +4728,10 @@
       if (linMode) {
         const ca = Math.cos(rotZ), sa = Math.sin(rotZ);
         const ax = -sa, ay = ca, px0 = ca, py0 = sa;
-        for (let ri = 0; ri < RAYS.length; ri++) {
-          const th = RAYS[ri], s = Math.sin(th), c = Math.cos(th);
+        for (let ri = 0; ri < CONES_A.length; ri++) {
+          const th = CONES_A[ri], s = Math.sin(th), c = Math.cos(th);
           for (let j = 0; j < fronts.length; j += 2) {
             const r = fronts[j], kk = fronts[j + 1];
-            if (!keep(kk, s * 0.5)) continue;
             const rho = r * s, hAx = r * c;
             fieldsLinear(rho, hAx, phase, ampScale);
             const xA = rho * px0 + hAx * ax, yA = rho * py0 + hAx * ay;
@@ -4683,9 +4748,8 @@
           const mm = Math.hypot(_mTmp[0], _mTmp[1]);
           if (mm < 1e-8) continue;
           const baseAng = Math.atan2(_mTmp[1], _mTmp[0]);
-          for (let ri = 0; ri < RAYS.length; ri++) {
-            const th = RAYS[ri], s = Math.sin(th);
-            if (!keep(kk, s * 0.5)) continue;
+          for (let ri = 0; ri < CONES_A.length; ri++) {
+            const th = CONES_A[ri];
             for (const sg of [1, -1]) {
               const ang = baseAng + sg * th;
               const x = r * Math.cos(ang), y = r * Math.sin(ang);
@@ -4698,6 +4762,391 @@
       markOut.geo.setDrawRange(0, markOut.n); markOut.geo.attributes.position.needsUpdate = true;
       markIn.geo.setDrawRange(0, markIn.n); markIn.geo.attributes.position.needsUpdate = true;
     }
+  }
+
+  // ---------- Equal-flux surfaces ----------
+  // Linear (axisymmetric) case: blue = tori Psi = const, red = spheres H = const, both revolved from 2D segments by the vertex
+  // shader (alpha ~ 1 - exp(-4|F|/k^2), radial window to exactly 0 at r = R; two cut planes of the wedge are drawn as lines).
+  // Circular / elliptical case: B-lines are circles around M(r,t), so the red spheres stay exact (alpha ~ |M x r_hat|);
+  // the E-lines are open spirals, hence no E flux surfaces: E remains as lines.
+  const SF_NPHI = 64, SF_SE = 12000, SF_SB = 2000, SPH_MAX = 64;
+  let surfMode = true, wedgeDeg = 90, sfAmp = 1;
+  const wedgeRef = new THREE.Vector3(11.5, 7.5, 13.5);   // the wedge faces this point; it stays fixed while the scene is orbited
+  const sfU = { uPhi0: { value: 0 }, uArc: { value: 2 * Math.PI }, uOp: { value: 1 }, uDim: { value: 1 } };
+  const sfUE = { value: 1 }, sfUB = { value: 1 };            // opacity of the E (blue) and B (red) surfaces
+  let opE = 3, opB = 1.5, sfDimF = 1;                            // slider values and the "dim lines" factor
+  function sfApplyOp() { sfUE.value = opE * sfDimF; sfUB.value = opB * sfDimF; sfU.uDim.value = sfDimF; arrMatE.opacity = arrMatB.opacity = sfDimF; }
+  const sfGroup = new THREE.Group(); scene.add(sfGroup);
+  const sfWin = r => { const t = Math.min(1, Math.max(0, (r - 0.35 * R) / (0.65 * R))); return 1 - t * t * (3 - 2 * t); };
+  const sfBase = new THREE.InstancedBufferGeometry();
+  (function () {
+    const side = [], u = [], idx = [];
+    for (let i = 0; i <= SF_NPHI; i++) { side.push(0, 1); u.push(i / SF_NPHI, i / SF_NPHI); }
+    for (let i = 0; i < SF_NPHI; i++) { const a = 2 * i; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    sfBase.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(side.length * 3), 3));
+    sfBase.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
+    sfBase.setAttribute('aU', new THREE.Float32BufferAttribute(u, 1));
+    sfBase.setIndex(idx);
+  })();
+  const SF_VS = `attribute float aSide; attribute float aU; attribute vec3 aA; attribute vec3 aB;
+    uniform float uPhi0; uniform float uArc; varying float vA; varying float vN;
+    void main() {
+      vec3 p = mix(aA, aB, aSide);
+      float ph = uPhi0 + aU * uArc, cp = cos(ph), sp = sin(ph);
+      vec2 t = aB.xy - aA.xy; vec2 n2 = vec2(t.y, -t.x) / max(length(t), 1e-6);
+      vN = abs(normalize(normalMatrix * vec3(n2.x * cp, n2.y, -n2.x * sp)).z); vA = p.z;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x * cp, p.y, -p.x * sp, 1.0);
+    }`;
+  const SF_FS = `uniform vec3 uCol; uniform float uOp; uniform float uMax; varying float vA; varying float vN;
+    void main() { gl_FragColor = vec4(uCol, uMax * vA * uOp * (0.5 + 0.5 * (1.0 - vN))); }`;
+  const SF_LINE_FS = `uniform vec3 uCol; uniform float uDim; varying float vA; varying float vN;
+    void main() { gl_FragColor = vec4(uCol, clamp(0.45 + 2.0 * vA, 0.0, 1.0) * smoothstep(0.0, 0.04, vA) * uDim); }`;
+  function sfMake(color, cap, amax, uop) {
+    const g = sfBase.clone(), a = new Float32Array(cap * 3), b = new Float32Array(cap * 3);
+    const A = new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage);
+    const B = new THREE.InstancedBufferAttribute(b, 3).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aA', A); g.setAttribute('aB', B); g.instanceCount = 0;
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: Object.assign({ uCol: { value: new THREE.Color(color) }, uMax: { value: amax } }, sfU, { uOp: uop }),
+      vertexShader: SF_VS, fragmentShader: SF_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 1; sfGroup.add(mesh);
+    const lg = new THREE.InstancedBufferGeometry();   // the same instances as lines at the two wedge edges (u = 0 and u = 1)
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+    lg.setAttribute('aSide', new THREE.Float32BufferAttribute([0, 1, 0, 1], 1));
+    lg.setAttribute('aU', new THREE.Float32BufferAttribute([0, 0, 1, 1], 1));
+    lg.setIndex([0, 1, 2, 3]); lg.setAttribute('aA', A); lg.setAttribute('aB', B); lg.instanceCount = 0;
+    const line = new THREE.LineSegments(lg, new THREE.ShaderMaterial({ uniforms: Object.assign({ uCol: { value: new THREE.Color(color) } }, sfU),
+      vertexShader: SF_VS, fragmentShader: SF_LINE_FS, transparent: true, depthWrite: false }));
+    line.frustumCulled = false; line.renderOrder = 3; mesh.add(line);
+    return { mesh, g, lg, line, a, b, A, B };
+  }
+  const sfE = sfMake(0x2563eb, SF_SE, 0.16, sfUE), sfB = sfMake(0xdc2626, SF_SB, 0.22, sfUB);
+  sfE.line.material.uniforms.uCol.value.set(0x1d4ed8); sfB.line.material.uniforms.uCol.value.set(0xe11d1d);   // saturated edge colours
+  function sfPut(S, m, x0, y0, a0, x1, y1, a1) { const q = 3 * m; S.a[q] = x0; S.a[q + 1] = y0; S.a[q + 2] = a0; S.b[q] = x1; S.b[q + 1] = y1; S.b[q + 2] = a1; }
+  function sfFlush(S, m) { S.g.instanceCount = S.lg.instanceCount = m; S.A.needsUpdate = S.B.needsUpdate = true; }
+  const sfMagE = (x, y) => { fieldsLinear(Math.max(x, 1e-3), y, phase, sfAmp); return (1 - Math.exp(-4 * Math.hypot(EV.Er, EV.Eth) / (k * k * sfAmp))) * sfWin(Math.hypot(x, y)); };
+  const sfMagB = (x, y) => { fieldsLinear(Math.max(x, 1e-3), y, phase, sfAmp); return (1 - Math.exp(-4 * Math.abs(EV.Bphi) / (k * k * sfAmp))) * sfWin(Math.hypot(x, y)); };
+
+  // exact spheres for the general case: instance = (r, Mx, My); |B| = |M x n| on the sphere; wedge cut about the Z axis
+  const sphA = new Float32Array(SPH_MAX * 3), sphGeo = new THREE.InstancedBufferGeometry();
+  (function () { const sg = new THREE.SphereGeometry(1, 40, 28); sphGeo.index = sg.index; sphGeo.setAttribute('position', sg.attributes.position); })();
+  const sphAttr = new THREE.InstancedBufferAttribute(sphA, 3).setUsage(THREE.DynamicDrawUsage);
+  sphGeo.setAttribute('aRM', sphAttr); sphGeo.instanceCount = 0;
+  const SPH_VS = `attribute vec3 aRM; uniform float uK2; varying float vA; varying vec3 vP;
+    void main() {
+      vec3 n = normalize(position); vec3 M = vec3(aRM.y, aRM.z, 0.0);
+      float t = clamp((aRM.x - ${(0.35 * R).toFixed(3)}) / ${(0.65 * R).toFixed(3)}, 0.0, 1.0);
+      vA = (1.0 - exp(-4.0 * length(cross(M, n)) / uK2)) * (1.0 - t * t * (3.0 - 2.0 * t));
+      vP = n * aRM.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+    }`;
+  const SPH_FS = `uniform vec3 uCol; uniform float uOp; uniform float uMax; uniform float uCamAz; uniform float uWedge; varying float vA; varying vec3 vP;
+    void main() {
+      float a = atan(vP.y, vP.x);
+      if (abs(atan(sin(a - uCamAz), cos(a - uCamAz))) < 0.5 * uWedge) discard;
+      gl_FragColor = vec4(uCol, uMax * vA * uOp);
+    }`;
+  const sphMat = new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(0xdc2626) }, uMax: { value: 0.22 }, uOp: sfUB, uK2: { value: 1 }, uCamAz: { value: 0 }, uWedge: { value: 0 } },
+    vertexShader: SPH_VS, fragmentShader: SPH_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const sphMesh = new THREE.Mesh(sphGeo, sphMat); sphMesh.frustumCulled = false; sphMesh.visible = false; sphMesh.renderOrder = 2; scene.add(sphMesh);
+
+  function updateSurfaces(linMode, rotZ, ampScale, showE) {
+    const on = surfMode, w = wedgeDeg * Math.PI / 180, showB = on && bGroup.visible, cam = wedgeRef;
+    egB.obj.visible = false; arB.m.visible = false; if (linMode) arE.m.visible = false;
+    sfE.mesh.visible = on && showE && linMode;
+    sfB.mesh.visible = showB && linMode;
+    sphMesh.visible = showB && !linMode;
+    $('surf-note').style.display = (on && !linMode) ? '' : 'none';
+    $('sarr-lbl').textContent = linMode ? 'Arrows along section lines (field direction)' : 'Arrows on section arcs: E (blue) + B (red) pairs';
+    if (!on) return;
+    sfAmp = ampScale;
+    sfGroup.rotation.z = rotZ;                              // revolve axis = the (tilted) linear dipole axis
+    const cr = Math.cos(rotZ), sr = Math.sin(rotZ);
+    sfU.uPhi0.value = Math.atan2(-cam.z, cam.x * cr + cam.y * sr) + w / 2; sfU.uArc.value = 2 * Math.PI - w;
+    if (sfE.mesh.visible) {                                 // reuse the contour segments of updateLinearE (right half-plane)
+      const n = linGeo.drawRange.count / 2; let m = 0;
+      for (let i = 0; i < n && m < SF_SE; i++) {
+        const o = 6 * i, x0 = linPos[o], y0 = linPos[o + 1], x1 = linPos[o + 3], y1 = linPos[o + 4];
+        if (x0 + x1 > 0 && (x0 * x0 + y0 * y0 < R * R || x1 * x1 + y1 * y1 < R * R)) sfPut(sfE, m++, x0, y0, sfMagE(x0, y0), x1, y1, sfMagE(x1, y1));
+      }
+      sfFlush(sfE, m);
+    }
+    if (sfB.mesh.visible) {                                 // every H level is a sphere r = const
+      let m = 0; const NA = 48;
+      for (let j = 0; j < fronts.length; j += 2) {
+        const r = fronts[j];
+        for (let i = 0; i < NA && m < SF_SB; i++) {
+          const t0 = i / NA * Math.PI, t1 = (i + 1) / NA * Math.PI, x0 = r * Math.sin(t0), y0 = r * Math.cos(t0), x1 = r * Math.sin(t1), y1 = r * Math.cos(t1);
+          sfPut(sfB, m++, x0, y0, sfMagB(x0, y0), x1, y1, sfMagB(x1, y1));
+        }
+      }
+      sfFlush(sfB, m);
+    }
+    if (linMode && w > 0 && sarrOn() && (sfE.mesh.visible || sfB.mesh.visible)) sfArrowsLinear(rotZ, w, sfU.uPhi0.value - w / 2, sfE.mesh.visible, sfB.mesh.visible);
+    if (sphMesh.visible) {
+      let m = 0;
+      for (let j = 0; j < fronts.length && m < SPH_MAX; j += 2) {
+        evalM(fronts[j], phase, _mTmp);
+        sphA[3 * m] = fronts[j]; sphA[3 * m + 1] = _mTmp[0]; sphA[3 * m + 2] = _mTmp[1]; m++;
+      }
+      sphGeo.instanceCount = m; sphAttr.needsUpdate = true;
+      sphMat.uniforms.uK2.value = k * k; sphMat.uniforms.uCamAz.value = Math.atan2(cam.y, cam.x); sphMat.uniforms.uWedge.value = w;
+      egBegin(egB);   // bright edge: meridian arcs of every sphere on the two cut planes
+      if (w > 0) {
+        const az = Math.atan2(cam.y, cam.x);
+        for (let j = 0; j < fronts.length && j / 2 < SPH_MAX; j += 2) {
+          evalM(fronts[j], phase, _mTmp); egMx = _mTmp[0]; egMy = _mTmp[1];
+          egArc(egB, fronts[j], az - w / 2, egAlphaB); egArc(egB, fronts[j], az + w / 2, egAlphaB);
+        }
+      }
+      egEnd(egB);
+    }
+  }
+
+  // ---------- E surfaces for circular / elliptical polarization (two alternatives, no closed flux surfaces exist) ----------
+  // (1) Spiral phase sheets: phi - alpha(r,t) = c, alpha = azimuth of the retarded dipole moment M(r,t) (= wt - kr + const for circular).
+  //     Each sheet is a spiral of meridian arcs: P(r,theta) = r (sin(th) cos(phi(r)), sin(th) sin(phi(r)), cos(th)).
+  // (2) Stream surface: unit-speed E-lines traced both ways from seeds on the rotation axis (E is transverse there), joined into a ribbon.
+  // arrows on the section lines (separate checkbox): they show the field direction, i.e. the sign of the half-wave
+  const sarrOn = () => surfMode && wedgeDeg > 0 && $('chk-sarr').checked;
+  const AR_MAX = 700, arGeo = new THREE.ConeGeometry(0.085, 0.28, 10);
+  const arrMatE = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, transparent: true });
+  const arrMatB = new THREE.MeshStandardMaterial({ color: 0xe11d1d, roughness: 0.4, transparent: true });
+  function arMake(mat) { const m = new THREE.InstancedMesh(arGeo, mat, AR_MAX); m.frustumCulled = false; m.count = 0; m.visible = false; m.renderOrder = 5; scene.add(m); return { m, n: 0 }; }
+  const arE = arMake(arrMatE), arB = arMake(arrMatB);
+  const _ap = new THREE.Vector3(), _ad = new THREE.Vector3(), _as = new THREE.Vector3(), _aM = new THREE.Matrix4(), _aQ = new THREE.Quaternion();
+  function arBegin(S) { S.n = 0; }
+  function arPut(S, x, y, z, dx, dy, dz, sc) {
+    if (S.n >= AR_MAX) return;
+    _ad.set(dx, dy, dz); if (_ad.lengthSq() < 1e-20) return;
+    _aQ.setFromUnitVectors(UP, _ad.normalize()); _aM.compose(_ap.set(x, y, z), _aQ, _as.setScalar(sc)); S.m.setMatrixAt(S.n++, _aM);
+  }
+  function arEnd(S, show) { S.m.count = S.n; S.m.instanceMatrix.needsUpdate = true; S.m.visible = !!show && S.n > 0; }
+  const arSc = r => 0.9 * Math.min(1, sfWin(r) / 0.5);
+  let egSarr = false, egDoB = false;
+  function arPair(x, y, z, r, doE, doB) {        // E and B at one point: perpendicular in the far zone
+    if (sfWin(r) < 0.15) return;
+    evalEB(x, y, z, phase); const sc = arSc(r);
+    if (doE) arPut(arE, x, y, z, EV.Ex, EV.Ey, EV.Ez, sc);
+    if (doB) arPut(arB, x, y, z, EV.Bx, EV.By, EV.Bz, sc);
+  }
+  function arPairArc(r, psi, doE, doB) {          // two points on the meridian semicircle of radius r in the half-plane at azimuth psi
+    for (const th of [1.05, Math.PI - 1.05]) arPair(r * Math.sin(th) * Math.cos(psi), r * Math.sin(th) * Math.sin(psi), r * Math.cos(th), r, doE, doB);
+  }
+  function sfArrowsLinear(rotZ, w, az, doE, doB) {   // linear dipole: ordinary arrows along the lines of both cut planes (E: Psi-contours, B: sphere arcs = B-circles piercing the plane)
+    arBegin(arE); arBegin(arB);
+    const cr = Math.cos(rotZ), sr = Math.sin(rotZ);
+    for (const psi of [az - w / 2, az + w / 2]) {
+      const cp = Math.cos(psi), sp = Math.sin(psi);
+      if (doE) {
+        const n = linGeo.drawRange.count / 2;
+        for (let i = 0; i < n; i += 9) {
+          const o = 6 * i, x0 = linPos[o], y0 = linPos[o + 1], x1 = linPos[o + 3], y1 = linPos[o + 4];
+          if (x0 + x1 <= 0) continue;
+          const x = 0.5 * (x0 + x1), y = 0.5 * (y0 + y1), r = Math.hypot(x, y); if (sfWin(r) < 0.15) continue;
+          fieldsLinear(x, y, phase, sfAmp);
+          const s = x / r, c = y / r, er = EV.Er * s + EV.Eth * c, ey = EV.Er * c - EV.Eth * s;
+          const px = x * cp, pz = -x * sp, lx = er * cp, lz = -er * sp;
+          arPut(arE, px * cr - y * sr, px * sr + y * cr, pz, lx * cr - ey * sr, lx * sr + ey * cr, lz, arSc(r));
+        }
+      }
+      if (doB) {
+        for (let j = 0; j < fronts.length; j += 2) {
+          const r = fronts[j]; if (sfWin(r) < 0.15) continue;
+          for (const th of [1.05, Math.PI - 1.05]) {
+            const x = r * Math.sin(th), y = r * Math.cos(th);
+            fieldsLinear(x, y, phase, sfAmp);
+            const sg = EV.Bphi >= 0 ? 1 : -1, px = x * cp, pz = -x * sp, tx = -sp * sg, tz = -cp * sg;
+            arPut(arB, px * cr - y * sr, px * sr + y * cr, pz, tx * cr, tx * sr, tz, arSc(r));
+          }
+        }
+      }
+    }
+    arEnd(arE, doE); arEnd(arB, doB);
+  }
+
+  // bright edge lines on the two cut planes (sections of the surfaces); alpha follows the field strength on the surface
+  const EG_MAX = 4000, EG_NA = 32;
+  let egMx = 0, egMy = 0;
+  function egMake(color) {
+    const pos = new Float32Array(EG_MAX * 6), al = new Float32Array(EG_MAX * 2), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aAl', new THREE.BufferAttribute(al, 1)); geo.setDrawRange(0, 0);
+    const obj = new THREE.LineSegments(geo, new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(color) }, uDim: sfU.uDim },
+      vertexShader: 'attribute float aAl; varying float vA; void main() { vA = aAl; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uCol; uniform float uDim; varying float vA; void main() { gl_FragColor = vec4(uCol, clamp(0.45 + 2.0 * vA, 0.0, 1.0) * smoothstep(0.0, 0.04, vA) * uDim); }',
+      transparent: true, depthWrite: false }));
+    obj.frustumCulled = false; obj.visible = false; obj.renderOrder = 4; scene.add(obj);
+    return { obj, pos, al, geo, n: 0 };
+  }
+  const egB = egMake(0xe11d1d), egE = egMake(0x1d4ed8);
+  function egBegin(S) { S.n = 0; }
+  function egEnd(S) { S.geo.setDrawRange(0, S.n * 2); S.geo.attributes.position.needsUpdate = true; S.geo.attributes.aAl.needsUpdate = true; S.obj.visible = S.n > 0; }
+  function egPush(S, x0, y0, z0, a0, x1, y1, z1, a1) {
+    if (S.n >= EG_MAX) return;
+    const o = S.n * 6;
+    S.pos[o] = x0; S.pos[o + 1] = y0; S.pos[o + 2] = z0; S.pos[o + 3] = x1; S.pos[o + 4] = y1; S.pos[o + 5] = z1;
+    S.al[2 * S.n] = a0; S.al[2 * S.n + 1] = a1; S.n++;
+  }
+  function egArc(S, r, psi, fn) {                             // meridian semicircle of radius r in the half-plane at azimuth psi (about Z)
+    const cp = Math.cos(psi), sp = Math.sin(psi);
+    let px = 0, py = 0, pz = 0, pa = 0;
+    for (let i = 0; i <= EG_NA; i++) {
+      const th = i / EG_NA * Math.PI, st = Math.sin(th), x = r * st * cp, y = r * st * sp, z = r * Math.cos(th), a = fn(x, y, z, r);
+      if (i) egPush(S, px, py, pz, pa, x, y, z, a);
+      px = x; py = y; pz = z; pa = a;
+    }
+  }
+  const egAlphaB = (x, y, z, r) => {
+    const nx = x / r, ny = y / r, nz = z / r;
+    return (1 - Math.exp(-4 * Math.hypot(egMy * nz, -egMx * nz, egMx * ny - egMy * nx) / (k * k))) * sfWin(r);
+  };
+  const egAlphaE = (x, y, z, r) => eAlpha(x, y, z, r);
+  function egPhase(psi) {                                     // the sheet has azimuth phA(r), so it meets the cut plane at the radii with phA = psi mod 2pi
+    for (let i = 0; i < PH_NR - 1; i++) {
+      const u0 = (phA[i] - psi) / (2 * Math.PI), u1 = (phA[i + 1] - psi) / (2 * Math.PI);
+      if (Math.floor(u0) === Math.floor(u1)) continue;
+      const n = u1 > u0 ? Math.floor(u1) : Math.floor(u0), t = (n - u0) / (u1 - u0);
+      const rr = 0.9 + (R - 0.9) * (i + t) / (PH_NR - 1);
+      egArc(egE, rr, psi, egAlphaE);
+      if (egSarr) arPairArc(rr, psi, true, egDoB);
+    }
+  }
+  const _cp = [0, 0, 0, 0], _cq = [0, 0, 0, 0];
+  function stCross(v0, v1, cp, sp, out) {
+    const x0 = stPos[3 * v0], y0 = stPos[3 * v0 + 1], x1 = stPos[3 * v1], y1 = stPos[3 * v1 + 1];
+    const s0 = -x0 * sp + y0 * cp, s1 = -x1 * sp + y1 * cp;
+    if (s0 * s1 >= 0) return false;
+    const t = s0 / (s0 - s1), x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0);
+    if (x * cp + y * sp <= 0) return false;
+    out[0] = x; out[1] = y; out[2] = stPos[3 * v0 + 2] + t * (stPos[3 * v1 + 2] - stPos[3 * v0 + 2]); out[3] = stAl[v0] + t * (stAl[v1] - stAl[v0]);
+    return true;
+  }
+  function egStream(psi) {                                    // ribbon x cut plane: join the crossing points of neighbouring lines
+    const cp = Math.cos(psi), sp = Math.sin(psi);
+    for (let i = 0; i < ST_N - 1; i++) {
+      const lo = Math.max(stLo[i], stLo[i + 1]), hi = Math.min(stHi[i], stHi[i + 1]);
+      for (let m = lo; m < hi; m++) {
+        const a = i * ST_L + m, b = a + ST_L;
+        if (stCross(a, a + 1, cp, sp, _cp) && stCross(b, b + 1, cp, sp, _cq)) {
+          egPush(egE, _cp[0], _cp[1], _cp[2], _cp[3], _cq[0], _cq[1], _cq[2], _cq[3]);
+          if (egSarr && (i + m) % 5 === 0) {
+            const x = 0.5 * (_cp[0] + _cq[0]), y = 0.5 * (_cp[1] + _cq[1]), z = 0.5 * (_cp[2] + _cq[2]), r = Math.hypot(x, y, z);
+            arPair(x, y, z, r, true, egDoB);
+          }
+        }
+      }
+    }
+  }
+
+  // Effective E-surface mode: the stream surface is meaningful only for pure circular polarization; elliptical gets the phase sheet only
+  const isCircPol = () => Math.abs(amp2 - 1) < 0.03 && Math.abs(Math.cos(delta)) < 0.05;
+  function effE() { return (!surfMode || isLinearState()) ? 'lines' : (isCircPol() ? eSurfMode : 'phase'); }
+  let eSurfMode = 'phase';
+  const eSheetMat = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color(0x2563eb) }, uMax: { value: 0.2 }, uOp: sfUE, uCamAz: { value: 0 }, uWedge: { value: 0 } },
+    vertexShader: 'attribute float aAl; varying float vA; varying vec3 vP; void main() { vA = aAl; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: SPH_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const eAlpha = (x, y, z, r) => { evalEB(x, y, z, phase); return (1 - Math.exp(-4 * Math.hypot(EV.Ex, EV.Ey, EV.Ez) / (k * k))) * sfWin(r); };
+
+  const PH_NR = 110, PH_NT = 41, PH_NS = 1, phA = new Float64Array(PH_NR);
+  const phPos = new Float32Array(PH_NS * PH_NR * PH_NT * 3), phAl = new Float32Array(PH_NS * PH_NR * PH_NT), phI = [];
+  for (let sh = 0; sh < PH_NS; sh++) for (let i = 0; i < PH_NR - 1; i++) for (let j = 0; j < PH_NT - 1; j++) {
+    const a = (sh * PH_NR + i) * PH_NT + j, b = a + PH_NT; phI.push(a, b, b + 1, a, b + 1, a + 1);
+  }
+  const phGeo = new THREE.BufferGeometry();
+  phGeo.setAttribute('position', new THREE.BufferAttribute(phPos, 3).setUsage(THREE.DynamicDrawUsage));
+  phGeo.setAttribute('aAl', new THREE.BufferAttribute(phAl, 1).setUsage(THREE.DynamicDrawUsage));
+  phGeo.setIndex(phI);
+  const phMesh = new THREE.Mesh(phGeo, eSheetMat); phMesh.frustumCulled = false; phMesh.visible = false; phMesh.renderOrder = 1; scene.add(phMesh);
+  function updatePhase() {
+    let prev = 0, acc = 0;
+    for (let i = 0; i < PH_NR; i++) {            // continuous (unwrapped) azimuth of M(r,t)
+      evalM(0.9 + (R - 0.9) * i / (PH_NR - 1), phase, _mTmp);
+      const a = Math.atan2(_mTmp[1], _mTmp[0]);
+      if (i === 0) acc = a; else { let d = a - prev; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); acc += d; }
+      prev = a; phA[i] = acc;
+    }
+    for (let sh = 0; sh < PH_NS; sh++) {
+      for (let i = 0; i < PH_NR; i++) {
+        const r = 0.9 + (R - 0.9) * i / (PH_NR - 1), ph = sh * Math.PI + phA[i], cp = Math.cos(ph), sp = Math.sin(ph);
+        for (let j = 0; j < PH_NT; j++) {
+          const th = j / (PH_NT - 1) * Math.PI, st = Math.sin(th), x = r * st * cp, y = r * st * sp, z = r * Math.cos(th);
+          const v = (sh * PH_NR + i) * PH_NT + j;
+          phPos[3 * v] = x; phPos[3 * v + 1] = y; phPos[3 * v + 2] = z; phAl[v] = eAlpha(x, y, z, r);
+        }
+      }
+    }
+    phGeo.attributes.position.needsUpdate = true; phGeo.attributes.aAl.needsUpdate = true;
+  }
+
+  const ST_N = 40, ST_S = 120, ST_L = 2 * ST_S + 1, ST_DS = 0.12, _sd = [0, 0, 0];
+  const stPos = new Float32Array(ST_N * ST_L * 3), stAl = new Float32Array(ST_N * ST_L), stIdx = new Uint32Array((ST_N - 1) * (ST_L - 1) * 6);
+  const stLo = new Int32Array(ST_N), stHi = new Int32Array(ST_N);
+  const stGeo = new THREE.BufferGeometry();
+  stGeo.setAttribute('position', new THREE.BufferAttribute(stPos, 3).setUsage(THREE.DynamicDrawUsage));
+  stGeo.setAttribute('aAl', new THREE.BufferAttribute(stAl, 1).setUsage(THREE.DynamicDrawUsage));
+  stGeo.setIndex(new THREE.BufferAttribute(stIdx, 1).setUsage(THREE.DynamicDrawUsage)); stGeo.setDrawRange(0, 0);
+  const stMesh = new THREE.Mesh(stGeo, eSheetMat); stMesh.frustumCulled = false; stMesh.visible = false; stMesh.renderOrder = 1; scene.add(stMesh);
+  function stDir(x, y, z, sg) {
+    evalEB(x, y, z, phase); const m = Math.hypot(EV.Ex, EV.Ey, EV.Ez);
+    if (m < 1e-9) return false;
+    _sd[0] = sg * EV.Ex / m; _sd[1] = sg * EV.Ey / m; _sd[2] = sg * EV.Ez / m; return true;
+  }
+  function updateStream() {
+    for (let i = 0; i < ST_N; i++) {
+      const z0 = (-0.75 + 1.5 * i / (ST_N - 1)) * R, base = i * ST_L;
+      stPos[3 * (base + ST_S)] = 0; stPos[3 * (base + ST_S) + 1] = 0; stPos[3 * (base + ST_S) + 2] = z0;
+      stAl[base + ST_S] = eAlpha(0, 0, z0, Math.abs(z0));
+      stLo[i] = stHi[i] = ST_S;
+      for (const sg of [1, -1]) {
+        let x = 0, y = 0, z = z0, m = ST_S;
+        for (let n = 0; n < ST_S; n++) {
+          if (!stDir(x, y, z, sg)) break;
+          const hx = x + 0.5 * ST_DS * _sd[0], hy = y + 0.5 * ST_DS * _sd[1], hz = z + 0.5 * ST_DS * _sd[2];
+          if (!stDir(hx, hy, hz, sg)) break;
+          x += ST_DS * _sd[0]; y += ST_DS * _sd[1]; z += ST_DS * _sd[2];
+          const r = Math.hypot(x, y, z);
+          if (r > R || r < 0.8) break;
+          m += sg; const v = base + m;
+          stPos[3 * v] = x; stPos[3 * v + 1] = y; stPos[3 * v + 2] = z; stAl[v] = eAlpha(x, y, z, r);
+        }
+        if (sg === 1) stHi[i] = m; else stLo[i] = m;
+      }
+    }
+    let ni = 0;
+    for (let i = 0; i < ST_N - 1; i++) {
+      const lo = Math.max(stLo[i], stLo[i + 1]), hi = Math.min(stHi[i], stHi[i + 1]);
+      for (let m = lo; m < hi; m++) {
+        const a = i * ST_L + m, b = a + ST_L, c = b + 1, d = a + 1;
+        stIdx[ni++] = a; stIdx[ni++] = b; stIdx[ni++] = c; stIdx[ni++] = a; stIdx[ni++] = c; stIdx[ni++] = d;
+      }
+    }
+    stGeo.setDrawRange(0, ni);
+    stGeo.attributes.position.needsUpdate = true; stGeo.attributes.aAl.needsUpdate = true; stGeo.index.needsUpdate = true;
+  }
+  function updateESheets(linMode, showE) {
+    const eff = effE(), mode = (!linMode && showE) ? eff : 'lines';
+    $('esurf-row').style.display = (surfMode && !linMode && isCircPol()) ? '' : 'none';
+    // phase-sheet mode: the blue snail is a single sheet, so the line-density sliders are switched off
+    ['den-slider', 'bden-slider'].forEach(id => { $(id).disabled = (surfMode && !linMode && eff === 'phase'); $(id).style.opacity = $(id).disabled ? 0.4 : 1; });
+    egE.obj.visible = false; if (!linMode) { arE.m.visible = false; arB.m.visible = false; }
+    phMesh.visible = mode === 'phase'; stMesh.visible = mode === 'stream';
+    const anyE = phMesh.visible || stMesh.visible, w = wedgeDeg * Math.PI / 180, az = Math.atan2(wedgeRef.y, wedgeRef.x);
+    if (anyE) {
+      eSheetMat.uniforms.uCamAz.value = az;
+      eSheetMat.uniforms.uWedge.value = w;
+      if (phMesh.visible) updatePhase(); else updateStream();
+    }
+    if (linMode) return;
+    const sarr = sarrOn(); egSarr = sarr; egDoB = sphMesh.visible;
+    arBegin(arE); arBegin(arB);
+    if (anyE) {
+      egBegin(egE);
+      if (w > 0) for (const psi of [az - w / 2, az + w / 2]) { if (phMesh.visible) egPhase(psi); else egStream(psi); }
+      egEnd(egE);
+    }
+    if (sarr && sphMesh.visible) {                 // arrows on the red arcs: B plus (if an E surface is shown) the E vector at the same point
+      for (let j = 0; j < fronts.length && j / 2 < SPH_MAX; j += 2) for (const psi of [az - w / 2, az + w / 2]) arPairArc(fronts[j], psi, anyE, true);
+    }
+    arEnd(arE, sarr); arEnd(arB, sarr);
   }
 
   // ---------- B Colour Maps (planes z = 0 and y = 0) ----------
@@ -5149,6 +5598,159 @@
     updatePolBadge();
   }
 
+  // ---------- Interference mode: two spaced Y-dipoles, relief of E_y over the horizontal plane y = 0 ----------
+  // In the plane y = 0 (perpendicular to the dipoles) E is parallel to Y and depends only on the distance r to a source
+  // (same exact formula as evalEB):  E_y = (k^2/r - 1/r^3) cos(u) + (k/r^2) sin(u),  u = wt - k r - delta.
+  // The complex amplitude c(x, z) is cached per vertex, so a frame costs one multiply-add per vertex: E_y = Re(c e^{i wt}).
+  const dipY2Vis = buildDipoleVisual(false); dipY2Vis.grp.visible = false;
+  let iSepLam = 2.0, iPhDeg = 0, iHeight = 1.0, iDirty = true, iByAmp = false, iComp = true, iSepAbs = 0, iRI = 24, iGamma = 90, iMins = [], iWasInterf = false;
+  const RFN = 150, RFV = RFN + 1;
+  const rfGeo = new THREE.PlaneGeometry(2, 2, RFN, RFN); rfGeo.rotateX(-Math.PI / 2); // vertex = iz * RFV + ix, x and z increase with ix, iz
+  const rfPos = rfGeo.attributes.position.array, rfCol = new Float32Array(RFV * RFV * 3);
+  rfGeo.setAttribute('color', new THREE.BufferAttribute(rfCol, 3));
+  (function clipToDisc() { // keep only triangles inside the circle r < R, so the relief ends on a disc, not on the square grid
+    const idx = rfGeo.index.array, out = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      let ok = true;
+      for (let q = 0; q < 3; q++) { const v = idx[t + q]; if (Math.hypot(rfPos[3 * v], rfPos[3 * v + 2]) > 1) ok = false; }
+      if (ok) out.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    rfGeo.setIndex(out);
+  })();
+  const rfBX = new Float32Array(RFV * RFV), rfBZ = new Float32Array(RFV * RFV);          // unit-disc grid, scaled by the scene radius iRI
+  for (let v = 0; v < RFV * RFV; v++) { rfBX[v] = rfPos[3 * v]; rfBZ[v] = rfPos[3 * v + 2]; }
+  function rfScale() { for (let v = 0; v < RFV * RFV; v++) { rfPos[3 * v] = rfBX[v] * iRI; rfPos[3 * v + 2] = rfBZ[v] * iRI; } }
+  rfScale();
+  const rfMesh = new THREE.Mesh(rfGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  rfMesh.frustumCulled = false; rfMesh.visible = false; scene.add(rfMesh);
+  const cRe = new Float32Array(RFV * RFV), cIm = new Float32Array(RFV * RFV), wgt = new Float32Array(RFV * RFV), hArr = new Float32Array(RFV * RFV);
+  const RF_BG = [0.973, 0.980, 0.988], RF_ZERO = [0.90, 0.93, 0.96], RF_POS = [0.863, 0.149, 0.149], RF_NEG = [0.145, 0.388, 0.922], RF_AMP = [0.486, 0.227, 0.929];
+  const RF_L = new THREE.Vector3(0.5, 1.0, 0.6).normalize();
+
+  const _ia = [0, 0, 0];
+  function iAmp(x, z, out) {                       // complex amplitude of E_y at (x, z) (1/r compensation baked in) and the radial window
+    const d = iSepAbs, dl = iPhDeg * Math.PI / 180, k2 = k * k, rho = Math.hypot(x, z);
+    const t = Math.min(1, Math.max(0, (rho - 0.8 * iRI) / (0.2 * iRI)));
+    let re = 0, im = 0;
+    for (let s = 0; s < 2; s++) {
+      const r = Math.max(0.15, Math.hypot(x - (s ? d / 2 : -d / 2), z)), th = k * r + (s ? dl : 0), A = k2 / r - 1 / (r * r * r), B = k / (r * r);
+      re += A * Math.cos(th) - B * Math.sin(th); im += -A * Math.sin(th) - B * Math.cos(th);
+    }
+    const comp = (iComp ? Math.max(rho, 1.5) : 4) / k2;
+    out[0] = re * comp; out[1] = im * comp; out[2] = 1 - t * t * (3 - 2 * t);
+  }
+  function rebuildInterf() {
+    iSepAbs = Math.min(iSepLam * lambda, 0.6 * iRI);
+    for (let v = 0; v < RFV * RFV; v++) { iAmp(rfPos[3 * v], rfPos[3 * v + 2], _ia); cRe[v] = _ia[0]; cIm[v] = _ia[1]; wgt[v] = _ia[2]; }
+    iDirty = false; iProbeInfo();
+  }
+
+  function updateInterf() {
+    if (iDirty) rebuildInterf();
+    const cp = Math.cos(phase), sp = Math.sin(phase), hs = 1.6 * iHeight * (iRI / R), hg = 2 * iRI / RFN;
+    for (let v = 0; v < RFV * RFV; v++) {
+      hArr[v] = hs * Math.tanh((cRe[v] * cp - cIm[v] * sp) / 1.6) * wgt[v];
+      rfPos[3 * v + 1] = hArr[v];
+    }
+    for (let iz = 0; iz < RFV; iz++) {
+      for (let ix = 0; ix < RFV; ix++) {
+        const v = iz * RFV + ix;
+        const hx = (hArr[iz * RFV + Math.min(RFN, ix + 1)] - hArr[iz * RFV + Math.max(0, ix - 1)]) / (hg * ((ix > 0 && ix < RFN) ? 2 : 1));
+        const hz = (hArr[Math.min(RFN, iz + 1) * RFV + ix] - hArr[Math.max(0, iz - 1) * RFV + ix]) / (hg * ((iz > 0 && iz < RFN) ? 2 : 1));
+        const il = 1 / Math.sqrt(hx * hx + 1 + hz * hz);
+        const shade = Math.min(1.15, Math.max(0.5, 1 + 1.2 * ((-hx * RF_L.x + RF_L.y - hz * RF_L.z) * il - RF_L.y)));
+        let tgt, tt;
+        if (iByAmp) { tgt = RF_AMP; tt = Math.min(1, Math.hypot(cRe[v], cIm[v]) / 2); }
+        else { const e = (cRe[v] * cp - cIm[v] * sp) / 1.6; tgt = e >= 0 ? RF_POS : RF_NEG; tt = Math.min(1, Math.abs(e)); }
+        const w = wgt[v];
+        for (let c = 0; c < 3; c++) {
+          const base = Math.min(1, (RF_ZERO[c] + (tgt[c] - RF_ZERO[c]) * tt) * shade);
+          rfCol[3 * v + c] = RF_BG[c] + (base - RF_BG[c]) * w;
+        }
+      }
+    }
+    rfGeo.attributes.position.needsUpdate = true;
+    rfGeo.attributes.color.needsUpdate = true;
+    updateProbe();
+  }
+
+  function updateInterfDipoles() {
+    const dl = iPhDeg * Math.PI / 180;
+    dipYVis.grp.position.x = -iSepAbs / 2; dipY2Vis.grp.position.x = iSepAbs / 2;
+    dipYVis.grp.scale.setScalar(iRI / R); dipY2Vis.grp.scale.setScalar(iRI / R);
+    updateSingleDipoleVisual(dipYVis, Math.cos(phase), -Math.sin(phase), 1.0);
+    updateSingleDipoleVisual(dipY2Vis, Math.cos(phase - dl), -Math.sin(phase - dl), 1.0);
+  }
+
+  // ----- probe: a ray from the centre at angle gamma (from the line of the dipoles), a curtain with E_y(r,t) along it,
+  // the amplitude envelope +/-|c|, and a ring with the time-averaged far-field pattern (its dips are the minima) -----
+  const NP = 240, NRG = 360, ipGroup = new THREE.Group(); ipGroup.visible = false; scene.add(ipGroup);
+  const ipCur = new Float32Array(NP * 6), ipTop = new Float32Array(NP * 3), ipBot = new Float32Array(NP * 3), ipRing = new Float32Array((NRG + 1) * 3), ipRay = new Float32Array(6);
+  function ipLine(arr, color) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color })); l.frustumCulled = false; ipGroup.add(l); return g; }
+  const ipCurGeo = new THREE.BufferGeometry(); ipCurGeo.setAttribute('position', new THREE.BufferAttribute(ipCur, 3));
+  (function () { const idx = []; for (let i = 0; i < NP - 1; i++) { const a = 2 * i; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); } ipCurGeo.setIndex(idx); })();
+  const ipCurMesh = new THREE.Mesh(ipCurGeo, new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }));
+  ipCurMesh.frustumCulled = false; ipGroup.add(ipCurMesh);
+  const ipTopGeo = ipLine(ipTop, 0x111827), ipBotGeo = ipLine(ipBot, 0x111827), ipRingGeo = ipLine(ipRing, 0x7c3aed), ipRayGeo = ipLine(ipRay, 0xd97706);
+  function updateProbe() {
+    const on = $('chk-iprobe').checked; ipGroup.visible = on; if (!on) return;
+    const g = iGamma * Math.PI / 180, dx = Math.cos(g), dz = Math.sin(g), cp = Math.cos(phase), sp = Math.sin(phase);
+    const hs = 1.6 * iHeight * (iRI / R), r0 = 0.3, r1 = 0.95 * iRI;
+    for (let i = 0; i < NP; i++) {
+      const r = r0 + (r1 - r0) * i / (NP - 1), x = r * dx, z = r * dz;
+      iAmp(x, z, _ia);
+      const hE = hs * Math.tanh((_ia[0] * cp - _ia[1] * sp) / 1.6) * _ia[2], hA = hs * Math.tanh(Math.hypot(_ia[0], _ia[1]) / 1.6) * _ia[2];
+      ipCur[6 * i] = x; ipCur[6 * i + 1] = 0.03; ipCur[6 * i + 2] = z; ipCur[6 * i + 3] = x; ipCur[6 * i + 4] = hE + 0.03; ipCur[6 * i + 5] = z;
+      ipTop[3 * i] = ipBot[3 * i] = x; ipTop[3 * i + 1] = hA + 0.03; ipBot[3 * i + 1] = -hA + 0.03; ipTop[3 * i + 2] = ipBot[3 * i + 2] = z;
+    }
+    const rc = 0.78 * iRI;                          // far-field ring: height = time-averaged amplitude, so the minima are visible as dips to zero
+    for (let i = 0; i <= NRG; i++) {
+      const a = i / NRG * 2 * Math.PI, x = rc * Math.cos(a), z = rc * Math.sin(a);
+      iAmp(x, z, _ia); ipRing[3 * i] = x; ipRing[3 * i + 1] = hs * Math.tanh(Math.hypot(_ia[0], _ia[1]) / 1.6) * _ia[2] + 0.03; ipRing[3 * i + 2] = z;
+    }
+    ipRay[0] = 0; ipRay[1] = 0.05; ipRay[2] = 0; ipRay[3] = r1 * dx; ipRay[4] = 0.05; ipRay[5] = r1 * dz;
+    [ipCurGeo, ipTopGeo, ipBotGeo, ipRingGeo, ipRayGeo].forEach(gm => { gm.attributes.position.needsUpdate = true; });
+  }
+  function iProbeInfo() {
+    const d = iSepAbs, dl = iPhDeg * Math.PI / 180, kd = k * d, g = iGamma * Math.PI / 180;
+    const af = Math.abs(Math.cos((kd * Math.cos(g) + dl) / 2)), mins = [];
+    if (kd > 1e-6) for (let m = -60; m <= 60; m++) { const c = ((2 * m + 1) * Math.PI - dl) / kd; if (Math.abs(c) <= 1) mins.push(Math.acos(c) * 180 / Math.PI); }
+    mins.sort((a, b) => a - b); iMins = mins;
+    $('iprobe-box').innerHTML = 'd = ' + (d / lambda).toFixed(2) + '&lambda;, &gamma; = ' + iGamma.toFixed(1) + '&deg;<br>far-field |AF| = <b>' + af.toFixed(3) + '</b>' + (af < 0.03 ? ' (minimum)' : '') +
+      '<br>minima at &gamma; = ' + (mins.length ? mins.map(v => v.toFixed(1) + '&deg;').join(', ') : 'none (d &lt; &lambda;/2 for this phase)');
+  }
+  window.setGamma = v => { iGamma = Math.min(180, Math.max(0, v)); $('ipr-slider').value = iGamma; $('ipr-val').innerHTML = iGamma.toFixed(1) + '&deg;'; iProbeInfo(); };
+  window.snapNull = () => { if (!iMins.length) return; let b = iMins[0]; iMins.forEach(v => { if (Math.abs(v - iGamma) < Math.abs(b - iGamma)) b = v; }); window.setGamma(b); };
+
+  function hideFieldObjects() {
+    [eGroupLin, vecGroupLin, e3dLines, e3dCones, bGroup, bCones, markGroup, heatGroup, cutGroup, pattern, sliceGuides, pEllipseLine, pArrow, dipXVis.grp, sfE.mesh, sfB.mesh, sphMesh, phMesh, stMesh, egB.obj, egE.obj, arE.m, arB.m]
+      .forEach(o => { o.visible = false; });
+  }
+
+  function applyModeUi(mode) {
+    const inf = mode === 'interf';
+    $('interf-group').style.display = inf ? '' : 'none';
+    $('grp-lines').style.display = $('grp-probe').style.display = $('grp-surf').style.display = inf ? 'none' : '';
+    ['den-slider', 'bden-slider'].forEach(id => { const el = $(id); el.style.display = el.previousElementSibling.style.display = inf ? 'none' : ''; });
+    rfMesh.visible = inf; dipY2Vis.grp.visible = inf;
+    if (inf) rfScale();
+    if (inf) {
+      hideFieldObjects();
+      $('txt-title').textContent = 'Two Spaced Dipoles: Interference';
+      $('txt-sub').innerHTML = 'Two synchronous vertical Hertz dipoles separated by <b>d</b> along X. The surface height in the plane y = 0 is the exact retarded field <b>E<sub>y</sub></b>.';
+      $('legend-box').innerHTML = '<b>Relief:</b> height = E<sub>y</sub>(x, z, t) in the plane perpendicular to the dipoles; red = up, blue = down; it fades to flat at the scene boundary.<br>' +
+        '<b>Nodal lines:</b> where the path difference is (m + &frac12;)&lambda; (dipoles in phase) the surface stays flat: hyperbolas that straighten into rays in the far zone. Switch on amplitude colouring to see them in a still frame.<br>' +
+        '<b>Far-zone lobes</b> need r &gt;&gt; 2d&sup2;/&lambda;; enlarge the scene radius or shorten &lambda;. <b>Probe:</b> orange curtain = E<sub>y</sub> along the ray, black curves = its amplitude envelope, violet ring = time-averaged far-field pattern; use &quot;Snap to nearest minimum&quot; to put the ray exactly on a null.';
+    } else {
+      dipYVis.grp.position.x = 0; dipYVis.grp.scale.setScalar(1); ipGroup.visible = false;
+      bGroup.visible = $('chk-b').checked; heatGroup.visible = $('chk-heat').checked;
+      cutGroup.visible = $('chk-cut').checked; pattern.visible = $('chk-pat').checked;
+      applyViewState(); applyDim();
+    }
+    iDirty = true;
+    if (inf !== iWasInterf) { iWasInterf = inf; window.setView(viewMode); }   // refit the camera when entering / leaving the larger scene
+  }
+
   // ---------- UI Handlers ----------
   function applyViewState() {
     const v = viewMode, sl = (v === '3d' && sliceMode);
@@ -5169,7 +5771,9 @@
     if (v === '3d') camera.position.set(11.5, 7.5, 13.5);
     else if (v === 'vert') camera.position.set(0, 0, 24);
     else camera.position.set(0, 24, 0.01);
+    if (dipoleMode === 'interf') camera.position.multiplyScalar(iRI / R * 0.95);
     controls.target.set(0, 0, 0); controls.update();
+    wedgeRef.copy(camera.position);
     applyViewState();
   };
 
@@ -5188,15 +5792,16 @@
     dipoleMode = mode;
     $('tab-single').classList.toggle('active', mode === 'single');
     $('tab-crossed').classList.toggle('active', mode === 'crossed');
-    $('pol-group').style.display = (mode === 'single') ? 'none' : '';
+    $('tab-interf').classList.toggle('active', mode === 'interf');
+    $('pol-group').style.display = (mode === 'crossed') ? '' : 'none';
 
-    if (mode === 'single') {
+    if (mode === 'single' || mode === 'interf') {
       amp2 = 0;
       deltaDeg = 0;
       delta = 0;
-      lambda = 8.0;
-      eDen = 10;
-      bTarget = 12;
+      lambda = 5.0;
+      eDen = 5;
+      bTarget = 10;
       cutTh = 90 * Math.PI / 180;
       cutAz = 0 * Math.PI / 180;
       $('pt-slider').value = 90; $('pt-val').innerHTML = '90&deg;';
@@ -5214,6 +5819,9 @@
       $('pa-slider').value = 270; $('pa-val').innerHTML = '270&deg;';
     }
 
+    const lamS = $('lam-slider');
+    if (mode === 'interf') { lambda = 2.5; lamS.min = 1.5; lamS.max = 6; lamS.step = 0.25; }
+    else { lamS.min = 4; lamS.max = 16; lamS.step = 0.5; }
     k = 2 * Math.PI / lambda;
     dLevel = 1.2 / eDen;
     lineStep = Math.max(1, Math.round(eDen / 3));
@@ -5228,6 +5836,7 @@
     rebuildDipoleEllipse();
     updatePatternGeometry();
     updateCopyForMode();
+    applyModeUi(mode);
   };
 
   window.pointProbeZ = () => {
@@ -5265,10 +5874,23 @@
     updatePatternGeometry();
     updatePolBadge();
   };
-  $('lam-slider').oninput = e => { lambda = +e.target.value; k = 2 * Math.PI / lambda; $('lam-val').textContent = lambda.toFixed(1); calibrateB(); };
+  $('lam-slider').oninput = e => { iDirty = true; lambda = +e.target.value; k = 2 * Math.PI / lambda; $('lam-val').textContent = lambda.toFixed(1); calibrateB(); };
   $('spd-slider').oninput = e => { speed = +e.target.value; $('spd-val').innerHTML = speed.toFixed(1) + '&times;'; };
   $('den-slider').oninput = e => { eDen = +e.target.value; dLevel = 1.2 / eDen; lineStep = Math.max(1, Math.round(eDen / 3)); $('den-val').textContent = eDen; };
   $('bden-slider').oninput = e => { bTarget = +e.target.value; calibrateB(); $('bden-val').textContent = e.target.value; };
+  window.setIPhase = deg => { iPhDeg = deg; $('iph-slider').value = deg; $('iph-val').innerHTML = deg + '&deg;'; iDirty = true; };
+  $('isep-slider').oninput = e => { iSepLam = +e.target.value; $('isep-val').innerHTML = iSepLam.toFixed(1) + '&lambda;'; iDirty = true; };
+  $('iph-slider').oninput = e => window.setIPhase(+e.target.value);
+  $('ihh-slider').oninput = e => { iHeight = +e.target.value; $('ihh-val').innerHTML = iHeight.toFixed(1) + '&times;'; };
+  $('chk-iamp').onchange = e => { iByAmp = e.target.checked; };
+  $('chk-icomp').onchange = e => { iComp = e.target.checked; iDirty = true; };
+  $('irad-slider').oninput = e => { const old = iRI; iRI = +e.target.value; $('irad-val').textContent = iRI; camera.position.multiplyScalar(iRI / old); rfScale(); iDirty = true; };
+  $('ipr-slider').oninput = e => window.setGamma(+e.target.value);
+  $('chk-surf').onchange = e => { surfMode = e.target.checked; applyViewState(); };
+  $('wedge-slider').oninput = e => { wedgeDeg = +e.target.value; $('wedge-val').innerHTML = e.target.value + '&deg;'; sfE.line.visible = sfB.line.visible = wedgeDeg > 0; };
+  $('sope-slider').oninput = e => { opE = +e.target.value; $('sope-val').innerHTML = opE.toFixed(1) + '&times;'; sfApplyOp(); };
+  $('sopb-slider').oninput = e => { opB = +e.target.value; $('sopb-val').innerHTML = opB.toFixed(1) + '&times;'; sfApplyOp(); };
+  $('esurf-mode').onchange = e => { eSurfMode = e.target.value; };
   $('pt-slider').oninput = e => { cutTh = +e.target.value * Math.PI / 180; $('pt-val').innerHTML = e.target.value + '&deg;'; };
   $('pa-slider').oninput = e => { cutAz = +e.target.value * Math.PI / 180; $('pa-val').innerHTML = e.target.value + '&deg;'; };
 
@@ -5279,6 +5901,7 @@
     eVecMat.opacity = d ? 0.35 : 1;
     bRingMat.opacity = d ? 0.3 : 1;
     bConeMat.opacity = d ? 0.35 : 1;
+    sfDimF = d ? 0.3 : 1; sfApplyOp();     // surfaces, their edge lines and arrows are dimmed too
   }
   $('chk-dim').onchange = applyDim;
   $('chk-comp').onchange = e => { cutComp = e.target.checked; };
@@ -5301,7 +5924,7 @@
 
   // ---------- Initialize ----------
   const urlMode = new URLSearchParams(location.search).get('mode');
-  window.setDipoleMode(urlMode === 'crossed' ? 'crossed' : 'single');
+  window.setDipoleMode((urlMode === 'crossed' || urlMode === 'interf') ? urlMode : 'single');
   applyDim();
   applyViewState();
 
@@ -5340,6 +5963,9 @@
     last = now;
     if (!paused) phase += dt * speed * C0 * k;
 
+    if (dipoleMode === 'interf') {
+      hideFieldObjects(); updateInterfDipoles(); updateInterf();
+    } else {
     updateDipole();
 
     const linMode = isLinearState();
@@ -5351,23 +5977,27 @@
     const showArrows = $('chk-vec').checked;
 
     const showEArrows = showArrows && showE;
-    eGroupLin.visible = showE && useExactLinear;
-    vecGroupLin.visible = showEArrows && useExactLinear;
-    e3dLines.visible = showE && !useExactLinear;
-    e3dCones.visible = showEArrows && !useExactLinear;
-    bCones.visible = showArrows;
+    eGroupLin.visible = showE && useExactLinear && !surfMode;
+    vecGroupLin.visible = showEArrows && useExactLinear && !surfMode;
+    e3dLines.visible = showE && !useExactLinear && effE() === 'lines';
+    e3dCones.visible = showEArrows && !useExactLinear && effE() === 'lines';
+    bCones.visible = showArrows && !surfMode;
 
     if (showE) {
       if (useExactLinear) {
         updateLinearE(ampScale, rotZ, showEArrows);
       } else {
-        update3DEFields(showEArrows);
+        if (effE() === 'lines') update3DEFields(showEArrows);
       }
     }
 
+    if (surfMode) { ringGroup.visible = false; markGroup.visible = false; }
     if (bGroup.visible) updateB(rotZ, ampScale);
     if (heatGroup.visible) updateHeat();
     if (cutGroup.visible) updateCut();
+    updateSurfaces(linMode, rotZ, ampScale, showE);
+    updateESheets(linMode, showE);
+    }
 
     controls.update();
     renderer.render(scene, camera);
