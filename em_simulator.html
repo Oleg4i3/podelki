@@ -174,7 +174,8 @@
         <button type="button" id="tab-horseshoe" class="ctrl-btn active" onclick="setSource('horseshoe')">Horseshoe Magnet</button>
         <button type="button" id="tab-loop" class="ctrl-btn" onclick="setSource('loop')">Current Loop</button>
         <button type="button" id="tab-solenoid" class="ctrl-btn" onclick="setSource('solenoid')">Solenoid</button>
-        <button type="button" id="tab-wire" class="ctrl-btn span-2" onclick="setSource('wire')">Straight Wire</button>
+        <button type="button" id="tab-wire" class="ctrl-btn" onclick="setSource('wire')">Straight Wire</button>
+        <button type="button" id="tab-cross" class="ctrl-btn" onclick="setSource('cross')">Two Skew Wires</button>
       </div>
 
       <div class="control-group">
@@ -183,6 +184,7 @@
           <button type="button" id="btn-3d" class="ctrl-btn active" onclick="setView('3d')">3D View</button>
           <button type="button" id="btn-vert" class="ctrl-btn" onclick="setView('vert')">Vertical</button>
           <button type="button" id="btn-horiz" class="ctrl-btn" onclick="setView('horiz')">Horizontal</button>
+          <button type="button" id="btn-line" class="ctrl-btn" onclick="setView('line')" disabled>Single Line</button>
         </div>
       </div>
 
@@ -284,6 +286,44 @@
         </div>
       </div>
 
+      <!-- Two Skew Wires Controls -->
+      <div id="panel-cross" class="control-group" style="display: none;">
+        <label class="control-label" for="x-i1-slider"><span>Current I<sub>1</sub> (wire 1)</span><span class="val-num" id="x-i1-val">-2.5 A</span></label>
+        <input type="range" id="x-i1-slider" min="-10" max="10" step="0.5" value="-2.5">
+        <label class="control-label" for="x-i2-slider"><span>Current I<sub>2</sub> (wire 2)</span><span class="val-num" id="x-i2-val">+4.0 A</span></label>
+        <input type="range" id="x-i2-slider" min="-10" max="10" step="0.5" value="4">
+        <label class="control-label" for="x-ang-slider"><span>Angle between wires</span><span class="val-num" id="x-ang-val">90&deg;</span></label>
+        <input type="range" id="x-ang-slider" min="0" max="90" step="1" value="90">
+        <label class="control-sublabel" for="x-gap-slider"><span>Distance between wires</span><span class="val-num" id="x-gap-val">2.4</span></label>
+        <input type="range" id="x-gap-slider" min="1" max="5" step="0.1" value="2.4">
+        <div id="x-count-row" style="display:flex; flex-direction:column; gap:6px;">
+          <label class="control-sublabel" for="x-count-slider"><span>Number of field lines</span><span class="val-num" id="x-count-val">4</span></label>
+          <input type="range" id="x-count-slider" min="1" max="6" step="1" value="4">
+        </div>
+        <div class="control-sublabel" id="x-note"></div>
+      </div>
+
+      <div id="xl-group" class="control-group" style="display: none;">
+        <div class="control-sublabel"><span>Start near wire</span>
+          <select id="xl-src"><option value="0">wire 1</option><option value="1">wire 2</option></select></div>
+        <div class="control-sublabel"><span>Distance from that wire</span><span class="val-num" id="xl-r-val">0.70</span></div>
+        <input type="range" id="xl-r" min="0.2" max="4" step="0.05" value="0.7">
+        <div class="control-sublabel"><span>Start angle around the wire</span><span class="val-num" id="xl-ph-val">180&deg;</span></div>
+        <input type="range" id="xl-ph" min="-180" max="180" step="1" value="180">
+        <div class="control-sublabel"><span>Start position along the wire</span><span class="val-num" id="xl-s-val">0.0</span></div>
+        <input type="range" id="xl-s" min="-6" max="6" step="0.1" value="0">
+        <div class="control-sublabel"><span>Marker position along the line</span></div>
+        <input type="range" id="xl-t" min="0" max="20000" step="1" value="10000">
+        <label class="checkbox-row"><input type="checkbox" id="xl-chk-osc" checked><span>Osculating plane at the marker</span></label>
+        <label class="checkbox-row"><input type="checkbox" id="xl-chk-B" checked><span>Field vector B at the marker</span></label>
+        <div class="control-sublabel"><span>Arrow scale (length = scale &times; |B|)</span><span class="val-num" id="xl-scale-val">3.0</span></div>
+        <input type="range" id="xl-scale" min="0.2" max="8" step="0.2" value="3">
+        <label class="checkbox-row"><input type="checkbox" id="xl-chk-plane" checked><span>Show the mid-plane (z = 0)</span></label>
+        <div class="probe-box" id="xl-stats"></div>
+        <div class="probe-box" id="xl-pt"></div>
+        <div class="note-warn">A planar curve has torsion &tau;&nbsp;=&nbsp;0 everywhere. With one current equal to zero, or with parallel wires (angle 0&deg;), field lines are planar. With two currents at an angle they are generally 3D curves that need not close.</div>
+      </div>
+
       <div class="control-group" id="slice-height-group" style="display: none;">
         <label class="control-label" for="slice-y-slider">
           <span>Horizontal Slice Height (y)</span>
@@ -292,7 +332,7 @@
         <input type="range" id="slice-y-slider" min="-5.0" max="5.0" step="0.1" value="0.0">
       </div>
 
-      <div class="control-group">
+      <div class="control-group" id="section-checks">
         <label class="checkbox-row">
           <input type="checkbox" id="chk-heatmap" checked>
           <span>Field Magnitude |B| Heatmap</span>
@@ -764,6 +804,9 @@
   let loopChargeData = null;
   let solChargeData = null;
   let wireCharges = [];
+  // Two skew wires: wire 1 is vertical at z = +gap/2; wire 2 is at z = -gap/2, tilted by the angle from wire 1
+  const xw = { i1: -2.5, i2: 4, ang: 90, gap: 2.4, count: 4 };
+  let xwires = [];
   let wireSegments = [];
 
   const panelEl = document.getElementById('ui-panel');
@@ -1045,12 +1088,128 @@
     } else if (sourceType === 'solenoid') {
       if (Math.abs(solCurrent) === 0) return out;
       computeSolenoidB(x, y, z, solCurrent * (solTurns / 14) * 0.42, out);
+    } else if (sourceType === 'cross') {
+      for (let n = 0; n < 2; n++) {
+        const w = crossAxis(n); if (Math.abs(w.I) < 0.1) continue;
+        const rz = z - w.z0, t = x * w.ux + y * w.uy;
+        const rx = x - t * w.ux, ry = y - t * w.uy;
+        const k = 0.12 * w.I / (rx * rx + ry * ry + rz * rz + 0.04);
+        out.x += k * w.uy * rz; out.y -= k * w.ux * rz; out.z += k * (w.ux * ry - w.uy * rx);
+      }
     } else if (sourceType === 'wire') {
       if (Math.abs(wireCurrent) < 0.1) return out;
       const r2 = x * x + z * z + 0.04, k = 0.12 * wireCurrent / r2;
       out.x = z * k; out.y = 0; out.z = -x * k;
     }
     return out;
+  }
+
+  // Axis of skew wire n: point (0, 0, z0), unit direction (ux, uy, 0), current I
+  const xAxes = [{}, {}];
+  function crossAxis(n) {
+    const w = xAxes[n], a = n ? xw.ang * Math.PI / 180 : 0;
+    w.ux = Math.sin(a); w.uy = Math.cos(a); w.z0 = (n ? -0.5 : 0.5) * xw.gap; w.I = n ? xw.i2 : xw.i1;
+    return w;
+  }
+
+  function buildCrossSource() {
+    const colors = [0xd97706, 0x0d9488], wireLen = CROSS_WIRE;
+    for (let n = 0; n < 2; n++) {
+      const w = crossAxis(n), g = new THREE.Group();
+      g.position.z = w.z0; g.rotation.z = n ? -xw.ang * Math.PI / 180 : 0;
+      const geo = new THREE.CylinderGeometry(0.13, 0.13, wireLen, 20);
+      g.add(new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: colors[n], transparent: true, opacity: 0.34, roughness: 0.25, metalness: 0.1, depthWrite: false })));
+      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: colors[n], transparent: true, opacity: 0.5 })));
+      const chargeGeo = new THREE.SphereGeometry(0.07, 10, 10), chargeMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 });
+      const charges = [];
+      for (let i = 0; i < 44; i++) {
+        const m = new THREE.Mesh(chargeGeo, chargeMat);
+        m.position.set(0, -wireLen / 2 + (i / 44) * wireLen, 0);
+        g.add(m); charges.push(m);
+      }
+      const arrow = new THREE.Group(), iMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.4, 16), iMat); head.position.y = 1.0;
+      arrow.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.7, 10), iMat), head);
+      arrow.position.set(0.55, 4.6, 0); arrow.rotation.z = w.I >= 0 ? 0 : Math.PI; arrow.visible = Math.abs(w.I) >= 0.1;
+      const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: createPoleBadgeTexture(String(n + 1), n ? '#0d9488' : '#d97706'), depthTest: false }));
+      badge.position.set(0, 6.0, 0); badge.scale.set(0.6, 0.6, 1); badge.renderOrder = 10;
+      g.add(arrow, badge);
+      sourceGroup.add(g); xwires.push({ n, charges });
+    }
+  }
+
+  // A field line is never cut inside the scene: it is followed until it leaves the radius CROSS_R or closes on itself.
+  // CROSS_CAP is only a numerical safety limit on the length traced in each direction.
+  const CROSS_R = 13, CROSS_CAP = 6000, CROSS_WIRE = 26;
+
+  // Lines go on to infinity: they fade out towards the edge of the scene, so none of them ends abruptly on screen
+  const fadeAlpha = (x, y, z) => Math.max(0, Math.min(1, (CROSS_R - 0.3 - Math.sqrt(x * x + y * y + z * z)) / 4));
+  function addFade(geo, hex) {
+    const pos = geo.attributes.position, c = new THREE.Color(hex), col = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) col.set([c.r, c.g, c.b, fadeAlpha(pos.getX(i), pos.getY(i), pos.getZ(i))], i * 4);
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    return geo;
+  }
+
+  // Unit-field RK4 in one direction (ds < 0 goes against B)
+  function traceCrossHalf(seed, ds) {
+    const W = [crossAxis(0), crossAxis(1)].filter(w => Math.abs(w.I) >= 0.1);
+    let ex = 0, ey = 0, ez = 0;
+    const f = (x, y, z) => {
+      let bx = 0, by = 0, bz = 0;
+      for (const w of W) {
+        const rz = z - w.z0, t = x * w.ux + y * w.uy, rx = x - t * w.ux, ry = y - t * w.uy;
+        const k = w.I / (rx * rx + ry * ry + rz * rz + 0.04);
+        bx += k * w.uy * rz; by -= k * w.ux * rz; bz += k * (w.ux * ry - w.uy * rx);
+      }
+      const m = Math.sqrt(bx * bx + by * by + bz * bz);
+      if (m < 1e-5) return false;
+      ex = bx / m; ey = by / m; ez = bz / m; return true;
+    };
+    const pts = [seed.clone()];
+    let x = seed.x, y = seed.y, z = seed.z, side = 0, end = 'length';
+    if (!f(x, y, z)) return { pts, end: 'null' };
+    const sg = Math.sign(ds), tx = ex * sg, ty = ey * sg, tz = ez * sg;
+    const steps = Math.round(CROSS_CAP / Math.abs(ds));
+    for (let i = 0; i < steps; i++) {
+      if (!f(x, y, z)) { end = 'null'; break; }
+      const ax = ex, ay = ey, az = ez;
+      if (!f(x + ax * ds / 2, y + ay * ds / 2, z + az * ds / 2)) { end = 'null'; break; }
+      const bx = ex, by = ey, bz = ez;
+      if (!f(x + bx * ds / 2, y + by * ds / 2, z + bz * ds / 2)) { end = 'null'; break; }
+      const cx = ex, cy = ey, cz = ez;
+      if (!f(x + cx * ds, y + cy * ds, z + cz * ds)) { end = 'null'; break; }
+      const px = x, py = y, pz = z;
+      x += ds * (ax + 2 * bx + 2 * cx + ex) / 6; y += ds * (ay + 2 * by + 2 * cy + ey) / 6; z += ds * (az + 2 * bz + 2 * cz + ez) / 6;
+      pts.push(new THREE.Vector3(x, y, z));
+      const now = (x - seed.x) * tx + (y - seed.y) * ty + (z - seed.z) * tz;
+      // closed: passes through the start point again (tested on the interpolated crossing of its normal plane)
+      if (i > 20 && side < 0 && now >= 0) {
+        const k = -side / (now - side);
+        if (Math.hypot(px + k * (x - px) - seed.x, py + k * (y - py) - seed.y, pz + k * (z - pz) - seed.z) < 0.02) {
+          pts[pts.length - 1] = seed.clone(); end = 'closed'; break;
+        }
+      }
+      side = now;
+      if (x * x + y * y + z * z > CROSS_R * CROSS_R) { end = 'far'; break; }
+    }
+    return { pts, end };
+  }
+
+  // The whole line through the seed, both ways
+  function traceCrossLine(seed, ds) {
+    const fw = traceCrossHalf(seed, ds);
+    if (fw.end === 'closed') return { pts: fw.pts, closed: true, complete: true };
+    const bw = traceCrossHalf(seed, -ds);
+    const done = e => e === 'far' || e === 'null';
+    return { pts: bw.pts.slice(1).reverse().concat(fw.pts), closed: false, complete: done(fw.end) && done(bw.end) };
+  }
+
+  // Start point at distance r from wire n, position s along it, angle ph around it (0 = away from the other wire)
+  function crossSeed(n, r, phDeg, s) {
+    const w = crossAxis(n), ph = phDeg * Math.PI / 180, out = n ? -1 : 1;
+    const c = Math.cos(ph) * r * out, q = Math.sin(ph) * r;
+    return new THREE.Vector3(s * w.ux + q * w.uy, s * w.uy - q * w.ux, w.z0 + c);
   }
 
   // --- 2. Source Meshes ---
@@ -1095,8 +1254,9 @@
     while (sourceGroup.children.length) {
       const c = sourceGroup.children[0];
       sourceGroup.remove(c);
-      if (c.geometry) c.geometry.dispose();
+      c.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     }
+    xwires = [];
     loopChargeData = null; solChargeData = null; wireCharges = []; wireSegments = [];
 
     if (sourceType === 'bar') {
@@ -1192,6 +1352,9 @@
       sourceGroup.add(chargeMesh, haloMesh);
       solChargeData = { chargeCount, chargeMesh, haloMesh, phase: 0.0 };
       stepCharges(0);
+
+    } else if (sourceType === 'cross') {
+      buildCrossSource();
 
     } else if (sourceType === 'wire') {
       const wireGeo = new THREE.CylinderGeometry(wireRadius, wireRadius, wireHeight, 32);
@@ -1439,6 +1602,8 @@
 
     if (sourceType === 'wire') { buildWireField(); updateSectionVisuals(); return; }
 
+    if (sourceType === 'cross') { buildCrossField(); updateSectionVisuals(); return; }
+
     let seeds = [], ds = 0.045, maxSteps = 1400, maxRadius = 13.5;
     if (sourceType === 'bar') {
       if (Math.abs(barBr) < 0.05) { updateSectionVisuals(); return; }
@@ -1497,6 +1662,176 @@
     updateSectionVisuals();
   }
 
+  // Candidate start points for the 3D case, in order of importance. They are NOT all drawn: selectCrossLines() takes them one by one
+  // and skips every candidate whose line would only repeat a line that is already drawn (fixed seeds ignore that the stronger wire
+  // sets the field everywhere around it, so several of them used to land on neighbouring lines of the same bundle).
+  function buildCrossSeeds() {
+    const a1 = Math.abs(xw.i1), a2 = Math.abs(xw.i2), total = a1 + a2;
+    if (total < 0.1) return [];
+    const h = xw.gap / 2;
+    const r1 = Math.max(0.2, 0.6 * xw.gap * a1 / total), r2 = Math.max(0.2, 0.6 * xw.gap * a2 / total);
+    const list = [
+      new THREE.Vector3(0, 0, h - r1),        // winds along wire 1
+      new THREE.Vector3(0, 0, -h + r2),       // winds along wire 2
+      new THREE.Vector3(0, 0, h + 1.0),       // goes round both wires
+      new THREE.Vector3(0, 3, 0),             // passes between the wires
+      new THREE.Vector3(1, 0, 0.67 * h),
+      new THREE.Vector3(0, -4.5, 0)
+    ];
+    // reserve: rings of start points round each wire (stronger wire first) and a few far points
+    const act = [0, 1].filter(n => Math.abs(crossAxis(n).I) >= 0.1).sort((p, q) => Math.abs(crossAxis(q).I) - Math.abs(crossAxis(p).I));
+    [[0.7, 0], [0.7, 180], [1.4, 90], [1.4, -90], [1.4, 0], [1.4, 180], [2.4, 90], [2.4, -90], [2.4, 0], [2.4, 180], [0.7, 90], [0.7, -90]]
+      .forEach(([r, ph]) => act.forEach(n => list.push(crossSeed(n, r, ph, 0))));
+    [[0, 6, 0], [0, -6, 0], [4, 0, 0], [-4, 0, 0], [0, 0, h + 2.5], [0, 0, -h - 2.5]].forEach(p => list.push(new THREE.Vector3(...p)));
+    return list;
+  }
+
+  // Takes whole lines from the candidates until xw.count are drawn. A candidate is rejected if its seed lies inside the neighbourhood of a
+  // line already taken, or if more than 30 % of its visible part does. The neighbourhood has the radius
+  //   dSep = 0.5 / sqrt(|B| / B0),  B0 = 0.12 * max|I|,
+  // i.e. lines may come closer where the field is stronger (the number of lines per unit area follows |B|, as for one wire),
+  // and the same test is applied whichever wire the candidate was started from.
+  function selectCrossLines() {
+    const cand = buildCrossSeeds(), picked = [], grid = new Map(), CS = 0.9, bTmp = new THREE.Vector3();
+    const B0 = 0.12 * Math.max(Math.abs(xw.i1), Math.abs(xw.i2));
+    const dSep = (x, y, z) => { computeB(x, y, z, bTmp); return 0.5 / Math.sqrt(Math.max(bTmp.length() / B0, 0.08)); };
+    const key = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
+    const near = (x, y, z, d) => {
+      const R = Math.ceil(d / CS), ci = Math.floor(x / CS), cj = Math.floor(y / CS), ck = Math.floor(z / CS), d2 = d * d;
+      for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) {
+        const cell = grid.get(key(ci + i, cj + j, ck + k)); if (!cell) continue;
+        for (let m = 0; m < cell.length; m += 3) { const dx = cell[m] - x, dy = cell[m + 1] - y, dz = cell[m + 2] - z; if (dx * dx + dy * dy + dz * dz < d2) return true; }
+      }
+      return false;
+    };
+    let omitted = 0, tries = 0;
+    for (const seed of cand) {
+      if (picked.length >= xw.count || tries >= 24) break;
+      if (near(seed.x, seed.y, seed.z, 0.8 * dSep(seed.x, seed.y, seed.z))) continue;
+      tries++;
+      const tr = traceCrossLine(seed, 0.08), pts = tr.pts;
+      if (!tr.complete || pts.length < 6) { omitted++; continue; }
+      let tot = 0, hit = 0;
+      for (let i = 0; i < pts.length; i += 4) {
+        const p = pts[i]; if (fadeAlpha(p.x, p.y, p.z) < 0.3) continue;
+        tot++; if (near(p.x, p.y, p.z, dSep(p.x, p.y, p.z))) hit++;
+      }
+      if (tot && hit / tot > 0.3) continue;                                  // repeats a line that is already drawn
+      for (let i = 0; i < pts.length; i += 3) {
+        const p = pts[i], kk = key(Math.floor(p.x / CS), Math.floor(p.y / CS), Math.floor(p.z / CS));
+        let cell = grid.get(kk); if (!cell) grid.set(kk, cell = []); cell.push(p.x, p.y, p.z);
+      }
+      picked.push(pts);
+    }
+    return { picked, omitted };
+  }
+
+  // Planar fields: parallel wires (angle 0) or a single current. B does not depend on the position s along the wire axis u,
+  // and in the plane perpendicular to u (coordinates q across, c along z) B is the gradient of the flux function
+  //   psi(q, c) = sum_n (I_n / 2) ln(rho_n^2 + 0.04)   rotated by 90 degrees, so every line is a level curve of psi.
+  // The flux between two neighbouring levels is dpsi, hence EQUALLY SPACED levels psi_k = k * dpsi give a line density proportional to |B|
+  // (exactly the logic of the single-wire view, where the radii are geometric and the heights equally spaced), and the picture follows
+  // the symmetry of the currents because the levels depend only on the field, not on which wire a seed was attached to.
+  function buildCrossPlanar() {
+    const W = [crossAxis(0), crossAxis(1)].filter(w => Math.abs(w.I) >= 0.1).map(w => ({ I: w.I, z0: w.z0, ux: w.ux, uy: w.uy }));
+    if (!W.length) return 0;
+    const ux = W[0].ux, uy = W[0].uy, uVec = new THREE.Vector3(ux, uy, 0), up = new THREE.Vector3(0, 1, 0), bVec = new THREE.Vector3();
+    const rMin = 0.85, rMax = 6.8, rCut = 0.6, sLim = 6, DS = 0.08;        // same range and height as the single-wire view
+    const iRef = Math.max(...W.map(w => Math.abs(w.I)));
+    const steps = Math.max(4, Math.round(4 + iRef * 0.45)), du = Math.log(rMax / rMin) / (steps - 1);
+    const dpsi = iRef * du, dy = 2.35 * du;                                   // flux step between levels, spacing of the copies along the wire
+    const psi = c => { let t = 0; for (const w of W) t += 0.5 * w.I * Math.log((c - w.z0) * (c - w.z0) + 0.04); return t; };
+    const dist = c => Math.min(...W.map(w => Math.abs(c - w.z0)));
+
+    // Every level curve encloses a wire, so it meets the line q = 0 (the z axis); find all such crossings
+    const zMax = Math.max(...W.map(w => Math.abs(w.z0))) + rMax, nz = Math.round(2 * zMax / 0.01), byK = new Map();
+    let zPrev = -zMax, pPrev = psi(zPrev);
+    for (let i = 1; i <= nz; i++) {
+      const z = -zMax + i * 0.01, p = psi(z), lo = Math.min(p, pPrev), hi = Math.max(p, pPrev);
+      for (let k = Math.ceil(lo / dpsi); k * dpsi <= hi; k++) {
+        let a = zPrev, b = z, fa = pPrev - k * dpsi;
+        for (let it = 0; it < 45; it++) { const m = 0.5 * (a + b), fm = psi(m) - k * dpsi; if ((fm < 0) === (fa < 0)) { a = m; fa = fm; } else b = m; }
+        const zc = 0.5 * (a + b);
+        if (dist(zc) >= rCut) { if (!byK.has(k)) byK.set(k, []); byK.get(k).push(zc); }
+      }
+      zPrev = z; pPrev = p;
+    }
+
+    // One curve per level component: the other crossings of a traced curve with the z axis are marked as already drawn
+    const bases = []; let omitted = 0;
+    [...byK.keys()].sort((a, b) => a - b).forEach(k => {
+      const covered = [];
+      byK.get(k).forEach(zc => {
+        if (covered.some(z => Math.abs(z - zc) < 0.05)) return;
+        covered.push(zc);
+        const tr = traceCrossLine(new THREE.Vector3(0, 0, zc), DS), pts = tr.pts;
+        for (let i = 1; i < pts.length; i++) {
+          const q0 = pts[i - 1].x * uy - pts[i - 1].y * ux, q1 = pts[i].x * uy - pts[i].y * ux;
+          if (q0 * q1 < 0) covered.push(pts[i - 1].z + (pts[i].z - pts[i - 1].z) * q0 / (q0 - q1));
+        }
+        if (!tr.complete || pts.length < 6) { omitted++; return; }
+        let dMin = Infinity;
+        for (const p of pts) { const q = p.x * uy - p.y * ux; for (const w of W) dMin = Math.min(dMin, Math.hypot(q, p.z - w.z0)); }
+        if (dMin < rCut * 0.85) return;                                       // too close to a wire: the single-wire view stops at rMin as well
+        bases.push({ k, pts });
+      });
+    });
+
+    // Copies along the wire: equal height step, odd levels shifted by half a step; the set of heights is symmetric about s = 0
+    const jMax = Math.ceil(sLim / dy) + 1;
+    bases.forEach(({ k, pts }) => {
+      const parity = ((k % 2) + 2) % 2, nCone = 2 * Math.max(1, Math.round((pts.length - 1) * DS / 28)), marks = [];
+      for (let j = 0; j < nCone; j++) {
+        const q = pts[Math.floor((pts.length - 1) * (j + 0.5) / nCone)];
+        computeB(q.x, q.y, q.z, bVec); if (bVec.lengthSq() < 1e-10) continue;
+        marks.push({ q, dir: bVec.clone().normalize() });
+      }
+      for (let j = -jMax; j <= jMax; j++) {
+        const s = (j + 0.5 * parity) * dy; if (Math.abs(s) > sLim) continue;
+        const sh = uVec.clone().multiplyScalar(s), spts = pts.map(p => p.clone().add(sh));
+        const line = new THREE.Line(addFade(new THREE.BufferGeometry().setFromPoints(spts), 0x2563eb), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.65, depthWrite: false }));
+        fieldLinesGroup.add(line);
+        const cones = [];
+        marks.forEach(m => {
+          const pos = m.q.clone().add(sh); if (fadeAlpha(pos.x, pos.y, pos.z) < 0.7) return;
+          const cone = new THREE.Mesh(coneGeo, coneMat3D);
+          cone.position.copy(pos); cone.quaternion.setFromUnitVectors(up, m.dir);
+          fieldLinesGroup.add(cone); cones.push(cone);
+        });
+        tracedLines.push({ pts: spts, isVertPlane: false, color: 0xffffff, opacity: 0.65, mesh: line, cones });
+      }
+    });
+    return omitted;
+  }
+
+  function buildCrossField() {
+    const up = new THREE.Vector3(0, 1, 0), bVec = new THREE.Vector3();
+    const planar = xw.ang === 0 || Math.abs(xw.i1) < 0.1 || Math.abs(xw.i2) < 0.1;
+    let omitted = 0, shortfall = -1;
+    if (planar) omitted = buildCrossPlanar();
+    else {
+      const sel = selectCrossLines();
+      sel.picked.forEach(pts => {
+        const line = new THREE.Line(addFade(new THREE.BufferGeometry().setFromPoints(pts), 0x2563eb), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.65, depthWrite: false }));
+        fieldLinesGroup.add(line);
+        const cones = [], count = Math.min(40, Math.max(2, Math.round(pts.length * 0.08 / 14)));
+        for (let k = 0; k < count; k++) {
+          const q = pts[Math.floor((pts.length - 1) * (k + 0.5) / count)];
+          computeB(q.x, q.y, q.z, bVec); if (bVec.lengthSq() < 1e-10 || fadeAlpha(q.x, q.y, q.z) < 0.7) continue;
+          const cone = new THREE.Mesh(coneGeo, coneMat3D);
+          cone.position.copy(q); cone.quaternion.setFromUnitVectors(up, bVec.normalize());
+          fieldLinesGroup.add(cone); cones.push(cone);
+        }
+        tracedLines.push({ pts, isVertPlane: false, color: 0xffffff, opacity: pts.length > 8000 ? 0.32 : 0.65, mesh: line, cones });
+      });
+      shortfall = sel.picked.length < xw.count ? sel.picked.length : -1;
+      omitted = sel.omitted;
+    }
+    document.getElementById('x-note').textContent = planar ? (omitted ? omitted + ' line(s) not drawn: too many turns to follow to the edge of the scene.' : '')
+      : (shortfall >= 0 ? 'Only ' + shortfall + ' distinct line(s) fit: any further one would repeat a line already drawn' + (omitted ? ' or is too long to follow to the edge of the scene.' : '.') : '');
+    document.getElementById('x-count-row').style.display = (planar || viewMode === 'line') ? 'none' : 'flex';
+  }
+
   // --- 4. Cross-Section Planes & Heatmaps ---
   const planeSize = 16;
   const vertPlaneGeo = new THREE.PlaneGeometry(planeSize, planeSize);
@@ -1538,6 +1873,7 @@
     if (sourceType === 'horseshoe') return Math.max(0.6, Math.abs(hsParams.Br) * 1.05);
     if (sourceType === 'loop') return Math.max(0.4, Math.abs(loopCurrent) * 0.14);
     if (sourceType === 'solenoid') return Math.max(0.5, Math.abs(solCurrent) * (solTurns / 14) * 0.65);
+    if (sourceType === 'cross') return Math.max(0.4, Math.max(Math.abs(xw.i1), Math.abs(xw.i2)) * 0.25);
     return Math.max(0.4, Math.abs(wireCurrent) * 0.25);
   }
 
@@ -1612,9 +1948,11 @@
     tracedLines.forEach(entry => {
       if (viewMode === 'vert') { entry.mesh.visible = true; entry.mesh.material.color.setHex(entry.isVertPlane ? 0x1d4ed8 : 0x2563eb); entry.mesh.material.opacity = entry.isVertPlane ? 0.94 : 0.10; entry.cones.forEach(c => { c.visible = entry.isVertPlane; }); }
       else if (viewMode === 'horiz') { entry.mesh.visible = true; entry.mesh.material.color.setHex(0x2563eb); entry.mesh.material.opacity = 0.18; entry.cones.forEach(c => { c.visible = false; }); }
-      else { entry.mesh.visible = true; entry.mesh.material.color.setHex(0x2563eb); entry.mesh.material.opacity = sourceType === 'horseshoe' ? 0.68 : 0.65; entry.cones.forEach(c => { c.visible = true; }); }
+      else { entry.mesh.visible = true; entry.mesh.material.color.setHex(entry.color || 0x2563eb); entry.mesh.material.opacity = entry.opacity || (sourceType === 'horseshoe' ? 0.68 : 0.65); entry.cones.forEach(c => { c.visible = true; }); }
     });
 
+    fieldLinesGroup.visible = viewMode !== 'line';
+    lineGroup.visible = viewMode === 'line';
     if (viewMode === 'horiz') {
       const bVec = new THREE.Vector3();
       tracedLines.forEach(entry => {
@@ -1635,6 +1973,121 @@
     requestRender();
   }
 
+  // --- Single field line explorer (two skew wires) ---
+  const $x = id => document.getElementById(id);
+  const lineGroup = new THREE.Group(), lineDyn = new THREE.Group();
+  lineGroup.visible = false;
+  const refPlane = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+  const lineMarker = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.35 }));
+  const lineStart = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35 }));
+  const lineDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+  const lineArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1.1, 0x7c3aed, 0.25, 0.14);
+  lineGroup.add(lineDyn, refPlane, lineStart, lineMarker, lineDisc, lineArrow);
+  worldGroup.add(lineGroup);
+  let linePts = [];
+  const LINE_DS = 0.04;
+
+  // Frenet data (finite differences on the uniform-arclength RK4 samples)
+  function frenetAt(i0) {
+    const p = linePts, h = LINE_DS, i = Math.max(2, Math.min(p.length - 3, i0));
+    const d1 = p[i + 1].clone().sub(p[i - 1]).multiplyScalar(1 / (2 * h));
+    const d2 = p[i + 1].clone().add(p[i - 1]).addScaledVector(p[i], -2).multiplyScalar(1 / (h * h));
+    const d3 = p[i + 2].clone().sub(p[i - 2]).addScaledVector(p[i + 1].clone().sub(p[i - 1]), -2).multiplyScalar(1 / (2 * h * h * h));
+    const cr = d1.clone().cross(d2), cl = cr.length(), T = d1.clone().normalize();
+    let N = null, B = null;
+    if (cl > 1e-6) { N = cr.clone().normalize().cross(T).normalize(); B = T.clone().cross(N).normalize(); }
+    return { p: p[i], T, N, B, kappa: cl / Math.pow(d1.length(), 3), tau: cl > 1e-6 ? cr.dot(d3) / (cl * cl) : 0 };
+  }
+
+  // Max distance of the samples from their least-squares plane
+  function planeDeviation(pts) {
+    const m = new THREE.Vector3();
+    pts.forEach(q => m.add(q)); m.multiplyScalar(1 / pts.length);
+    let a = 0, b = 0, c = 0, d = 0, e = 0, g = 0;
+    pts.forEach(q => { const x = q.x - m.x, y = q.y - m.y, z = q.z - m.z; a += x * x; b += x * y; c += x * z; d += y * y; e += y * z; g += z * z; });
+    const tr = a + d + g;
+    let v = new THREE.Vector3(0.577, 0.601, 0.552);
+    for (let it = 0; it < 200; it++) {
+      const w = new THREE.Vector3(tr * v.x - (a * v.x + b * v.y + c * v.z), tr * v.y - (b * v.x + d * v.y + e * v.z), tr * v.z - (c * v.x + e * v.y + g * v.z));
+      if (w.lengthSq() < 1e-18) break;
+      v = w.normalize();
+    }
+    let dev = 0;
+    pts.forEach(q => { dev = Math.max(dev, Math.abs(q.clone().sub(m).dot(v))); });
+    return dev;
+  }
+
+  function updateLineMarker() {
+    const n = linePts.length, pt = $x('xl-pt');
+    $x('xl-scale-val').textContent = (+$x('xl-scale').value).toFixed(1);
+    if (n < 6) { lineMarker.visible = lineDisc.visible = lineArrow.visible = false; pt.innerHTML = ''; requestRender(); return; }
+    const F = frenetAt(Math.round(+$x('xl-t').value / 20000 * (n - 1)));
+    lineMarker.visible = true; lineMarker.position.copy(F.p);
+    lineDisc.visible = $x('xl-chk-osc').checked && !!F.B;
+    if (F.B) { lineDisc.position.copy(F.p); lineDisc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(F.T, F.N, F.B)); }
+    const Bv = new THREE.Vector3();
+    computeB(F.p.x, F.p.y, F.p.z, Bv);
+    const Bm = Bv.length();
+    lineArrow.visible = $x('xl-chk-B').checked && Bm > 1e-9;
+    let clipped = false;
+    if (Bm > 1e-9) {
+      const k = +$x('xl-scale').value, len = Math.max(0.02, Math.min(Bm * k, 6));
+      clipped = Bm * k > 6;
+      lineArrow.position.copy(F.p); lineArrow.setDirection(Bv.clone().normalize());
+      lineArrow.setLength(len, Math.min(0.25, 0.4 * len), Math.min(0.14, 0.25 * len));
+    }
+    pt.innerHTML = `<b>At the marker:</b> (${F.p.x.toFixed(2)}, ${F.p.y.toFixed(2)}, ${F.p.z.toFixed(2)})<br>curvature = <b>${F.kappa.toFixed(2)}</b> &nbsp;|&nbsp; torsion &tau; = <b>${F.tau.toFixed(2)}</b><br>` +
+      `|B| = <b>${Bm.toFixed(3)} T</b> &nbsp;|&nbsp; B = (${Bv.x.toFixed(2)}, ${Bv.y.toFixed(2)}, ${Bv.z.toFixed(2)})` +
+      (clipped ? '<br><b>Arrow clipped</b> at length 6: reduce the scale.' : '');
+    requestRender();
+  }
+
+  function buildSingleLine() {
+    while (lineDyn.children.length) {
+      const o = lineDyn.children[0]; lineDyn.remove(o);
+      if (o.geometry && o.geometry !== coneGeo) o.geometry.dispose();
+      if (o.material && o.material !== coneMat3D) o.material.dispose();
+    }
+    const n = $x('xl-src').selectedIndex, r = +$x('xl-r').value, ph = +$x('xl-ph').value, s = +$x('xl-s').value;
+    $x('xl-r-val').textContent = r.toFixed(2);
+    $x('xl-ph-val').textContent = ph + '\u00B0';
+    $x('xl-s-val').textContent = s.toFixed(1);
+    refPlane.visible = $x('xl-chk-plane').checked;
+    const seed = crossSeed(n, r, ph, s);
+    lineStart.position.copy(seed);
+    const tr = traceCrossLine(seed, LINE_DS);
+    linePts = tr.pts;
+    const stats = $x('xl-stats');
+    if (linePts.length <= 5) {
+      stats.innerHTML = Math.abs(xw.i1) < 0.1 && Math.abs(xw.i2) < 0.1 ? 'Both currents are zero: there is no field.' : 'The field vanishes here: move the start point.';
+      updateLineMarker(); return;
+    }
+    const sub = linePts.filter((_, i) => i % 3 === 0 || i === linePts.length - 1);
+    const curve = new THREE.CatmullRomCurve3(sub);
+    curve.arcLengthDivisions = Math.min(sub.length, 24000);
+    lineDyn.add(new THREE.Mesh(addFade(new THREE.TubeGeometry(curve, Math.min(sub.length, 24000), 0.035, 6, false), 0xd97706),
+      new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.3 })));
+    const bv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const arrows = Math.min(60, Math.max(3, Math.round((linePts.length - 1) * LINE_DS / 10)));
+    for (let k = 0; k < arrows; k++) {
+      const q = linePts[Math.floor(linePts.length * (k + 0.5) / arrows)];
+      computeB(q.x, q.y, q.z, bv); if (bv.lengthSq() < 1e-10 || fadeAlpha(q.x, q.y, q.z) < 0.7) continue;
+      const cone = new THREE.Mesh(coneGeo, coneMat3D);
+      cone.position.copy(q); cone.quaternion.setFromUnitVectors(up, bv.normalize());
+      lineDyn.add(cone);
+    }
+    const dev = planeDeviation(sub);
+    const endTxt = tr.closed ? 'closes on itself' : (tr.complete ? 'leaves the scene at both ends' : 'still inside after the calculation limit');
+    stats.innerHTML = `Starts near <b>wire ${n + 1}</b> (amber dot), <b>${endTxt}</b><br>` +
+      `length = <b>${((linePts.length - 1) * LINE_DS).toFixed(2)}</b><br>` +
+      `max deviation from best-fit plane = <b>${dev.toFixed(3)}</b> &rarr; <b>${dev < 0.02 ? 'planar' : 'non-planar'}</b>`;
+    updateLineMarker();
+  }
+  ['xl-src', 'xl-r', 'xl-ph', 'xl-s', 'xl-chk-plane'].forEach(id => {
+    $x(id).addEventListener('input', buildSingleLine);
+  });
+  ['xl-t', 'xl-chk-osc', 'xl-chk-B', 'xl-scale'].forEach(id => $x(id).addEventListener('input', updateLineMarker));
+
   // --- 5. Cursor Probe ---
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
   const probeBox = document.getElementById('probe-box'), probeB = new THREE.Vector3(), probeLocalPt = new THREE.Vector3();
@@ -1642,7 +2095,7 @@
 
   renderer.domElement.addEventListener('pointermove', (e) => {
     const now = performance.now(); if (now - lastProbeAt < 35) return; lastProbeAt = now;
-    if (viewMode === '3d') return;
+    if (viewMode === '3d' || viewMode === 'line') return;
     const targetPlane = viewMode === 'horiz' ? horizPlane : vertPlane;
     if (!targetPlane.visible) return;
     const rect = renderer.domElement.getBoundingClientRect();
@@ -1667,12 +2120,19 @@
     horseshoe: { title: 'Horseshoe Magnet', subtitle: '3D magnetic flux density <b>B(r)</b> in the gap, outside, and inside a U-shaped laboratory magnet.' },
     loop: { title: 'Rectangular Current Loop', subtitle: 'Magnetic field <b>B(r)</b> generated by a steady current flowing around a rectangular conductor.' },
     solenoid: { title: 'Solenoid Coil', subtitle: 'Uniform interior field and external dipole-like return flux of a finite helical solenoid.' },
+    cross: { title: 'Two Skew Straight Wires', subtitle: 'Superposed field <b>B = B\u2081 + B\u2082</b> of two long straight conductors that do not intersect.' },
     wire: { title: 'Straight Current-Carrying Wire', subtitle: 'Circular magnetic field lines around a straight conductor, with density decreasing as 1/r.' }
   };
 
   function updateLegend() {
     const legend = document.getElementById('legend-box');
-    if (viewMode === '3d') {
+    if (viewMode === 'line') {
+      legend.innerHTML = '<b>Single line:</b> one field line (amber, arrows show the direction of <b>B</b>) traced from the chosen start point. The purple marker carries the vector <b>B</b> and the osculating plane.';
+      return;
+    }
+    if (sourceType === 'cross') {
+      legend.innerHTML = 'Lines of the total field <b>B = B&#8321; + B&#8322;</b>. Each line is followed <b>whole</b>, until it leaves the scene or closes on itself. With the wires at an angle a line generally does not close: it winds along a wire, goes round both and leaves. With parallel wires (0&deg;) or a single current the lines are planar and equally spaced in flux, so their density is proportional to |<b>B</b>|, as for one wire.';
+    } else if (viewMode === '3d') {
       if (sourceType === 'bar') legend.innerHTML = 'Field lines form closed loops, exiting the North pole (<b>N</b>, red), entering the South pole (<b>S</b>, blue), and returning inside the magnet.';
       else if (sourceType === 'horseshoe') legend.innerHTML = 'Field lines exit the North pole (<b>N</b>, red), pass nearly uniformly across the gap, enter the South pole (<b>S</b>, blue), and close inside the magnet.';
       else if (sourceType === 'wire') legend.innerHTML = '<b>Right-hand rule:</b> thumb points along the current (red charges), fingers curl along the magnetic field lines <b>B</b>.';
@@ -1712,7 +2172,7 @@
 
   function setSource(type) {
     sourceType = type;
-    ['bar', 'horseshoe', 'loop', 'solenoid', 'wire'].forEach(t => {
+    ['bar', 'horseshoe', 'loop', 'solenoid', 'wire', 'cross'].forEach(t => {
       document.getElementById('tab-' + t).classList.toggle('active', t === type);
       document.getElementById('panel-' + t).style.display = (t === type) ? 'flex' : 'none';
     });
@@ -1721,8 +2181,19 @@
     document.getElementById('roll-group').style.display = (type === 'horseshoe') ? 'flex' : 'none';
     document.getElementById('row-cylinders').style.display = (type === 'wire') ? 'flex' : 'none';
     document.getElementById('slice-height-group').style.display = (type !== 'wire' && viewMode === 'horiz') ? 'flex' : 'none';
+    ['btn-vert', 'btn-horiz'].forEach(id => {
+      const b = document.getElementById(id);
+      b.disabled = type === 'cross';
+      b.title = type === 'cross' ? 'Not available: a flat section says nothing about two skew wires' : '';
+    });
+    document.getElementById('section-checks').style.display = (type === 'cross') ? 'none' : 'flex';
+    probeBox.style.display = (type === 'cross') ? 'none' : '';
+    if (type === 'cross' && (viewMode === 'vert' || viewMode === 'horiz')) setView('3d');
+    document.getElementById('btn-line').disabled = type !== 'cross';
+    document.getElementById('btn-line').title = type === 'cross' ? '' : 'Available for the two skew wires only';
     worldGroup.rotation.z = -activeRollRad();
     worldGroup.updateMatrixWorld();
+    if (type !== 'cross' && viewMode === 'line') setView('3d');
     if (viewMode === 'horiz') {
       setHorizCameraTarget(getW() < 640 ? 1.55 : 1.0);
       targetLookAt.set(0, 0, 0); isTransitioning = true;
@@ -1732,6 +2203,8 @@
   }
 
   function setView(mode) {
+    if (mode === 'line' && sourceType !== 'cross') return;
+    if ((mode === 'vert' || mode === 'horiz') && sourceType === 'cross') return;
     const prevMode = viewMode;
     viewMode = mode;
     document.getElementById('btn-3d').classList.toggle('active', mode === '3d');
@@ -1739,14 +2212,17 @@
     document.getElementById('btn-horiz').classList.toggle('active', mode === 'horiz');
     document.getElementById('slice-height-group').style.display = (sourceType !== 'wire' && mode === 'horiz') ? 'flex' : 'none';
 
-    const allowRotate = (mode === '3d');
+    document.getElementById('btn-line').classList.toggle('active', mode === 'line');
+    document.getElementById('xl-group').style.display = (mode === 'line') ? 'flex' : 'none';
+
+    const allowRotate = (mode === '3d' || mode === 'line');
     if ('enableRotate' in controls) controls.enableRotate = allowRotate;
     document.getElementById('hint').textContent = allowRotate
       ? 'Left-drag: Rotate • Right-drag: Pan • Scroll: Zoom'
       : 'Right-drag: Pan • Scroll: Zoom (Rotation locked in cross-section)';
 
     const distScale = getW() < 640 ? 1.55 : 1.0;
-    if (mode === '3d') {
+    if (mode === '3d' || mode === 'line') {
       targetCamPos.set(11.0 * distScale, 6.8 * distScale, 13.0 * distScale);
       probeBox.innerHTML = 'Switch to a cross-section to measure <b>B</b>';
     } else if (mode === 'vert') {
@@ -1760,6 +2236,8 @@
     isTransitioning = true;
     if (sourceType === 'solenoid' && (mode === 'vert' || prevMode === 'vert')) buildField();
     else updateSectionVisuals();
+    if (sourceType === 'cross') document.getElementById('x-count-row').style.display = (mode === 'line' || xw.ang === 0 || Math.abs(xw.i1) < 0.1 || Math.abs(xw.i2) < 0.1) ? 'none' : 'flex';
+    if (mode === 'line') buildSingleLine();
     updateLegend();
     requestRender();
   }
@@ -1769,6 +2247,7 @@
     worldGroup.updateMatrixWorld();
     buildSourceMesh();
     buildField();
+    if (viewMode === 'line') buildSingleLine();
   }
 
   // Bar Magnet Listeners
@@ -1827,6 +2306,16 @@
   });
   function invertWire() { wireCurrent = -wireCurrent; const el = document.getElementById('wire-i-slider'); el.value = wireCurrent; el.dispatchEvent(new Event('input')); }
 
+  // Two Skew Wires Listeners
+  [['x-i1', 'i1', v => (v > 0 ? '+' : '') + v.toFixed(1) + ' A'], ['x-i2', 'i2', v => (v > 0 ? '+' : '') + v.toFixed(1) + ' A'],
+   ['x-ang', 'ang', v => v + '\u00B0'], ['x-gap', 'gap', v => v.toFixed(1)], ['x-count', 'count', v => String(v)]].forEach(([id, key, fmt]) => {
+    document.getElementById(id + '-slider').addEventListener('input', (e) => {
+      xw[key] = parseFloat(e.target.value);
+      document.getElementById(id + '-val').textContent = fmt(xw[key]);
+      rebuildAll();
+    });
+  });
+
   // Sections & Checkboxes
   document.getElementById('slice-y-slider').addEventListener('input', (e) => { sliceY = parseFloat(e.target.value); document.getElementById('slice-y-val').textContent = sliceY.toFixed(2); updateSectionVisuals(); });
   document.getElementById('chk-heatmap').addEventListener('change', updateSectionVisuals);
@@ -1848,6 +2337,7 @@
     if (sourceType === 'loop') return Math.abs(loopCurrent) >= 0.1;
     if (sourceType === 'solenoid') return Math.abs(solCurrent) > 0;
     if (sourceType === 'wire') return Math.abs(wireCurrent) >= 0.1;
+    if (sourceType === 'cross') return Math.abs(xw.i1) >= 0.1 || Math.abs(xw.i2) >= 0.1;
     return false;
   }
 
@@ -1878,6 +2368,16 @@
         chargeMesh.setMatrixAt(i, dummy.matrix); haloMesh.setMatrixAt(i, dummy.matrix);
       }
       chargeMesh.instanceMatrix.needsUpdate = true; haloMesh.instanceMatrix.needsUpdate = true;
+    } else if (sourceType === 'cross') {
+      const halfH = CROSS_WIRE / 2;
+      xwires.forEach(w => {
+        const I = crossAxis(w.n).I; if (Math.abs(I) < 0.1) return;
+        w.charges.forEach(m => {
+          m.position.y += I * 0.45 * dt;
+          if (m.position.y > halfH) m.position.y -= CROSS_WIRE;
+          if (m.position.y < -halfH) m.position.y += CROSS_WIRE;
+        });
+      });
     } else if (sourceType === 'wire' && Math.abs(wireCurrent) >= 0.1) {
       const speed = wireCurrent * 0.45, halfH = wireHeight / 2;
       for (let i = 0; i < wireCharges.length; i++) {
@@ -1950,7 +2450,7 @@
   window.invertSolenoid = invertSolenoid;
   window.invertWire = invertWire;
 
-  setSource('solenoid');
+  setSource('cross');
   return function cleanup() {
     destroyed = true;
     cancelAnimationFrame(frameId);
@@ -3952,7 +4452,7 @@
   window.invertSphere = invertSphere;
   window.invertRod = invertRod;
 
-  setSource('two');
+  setSource('three');
   return function cleanup() {
     destroyed = true;
     cancelAnimationFrame(frameId);
