@@ -343,6 +343,7 @@
         <button id="btn-3d" class="active" onclick="setView('3d')">3D View</button>
         <button id="btn-vert" onclick="setView('vert')">Vertical</button>
         <button id="btn-horiz" onclick="setView('horiz')">Horizontal</button>
+        <button id="btn-line" onclick="setView('line')">Single Line</button>
       </div>
     </div>
 
@@ -372,14 +373,14 @@
 
     <!-- Three Charges Controls -->
     <div id="panel-three" class="control-group" style="display: none;">
-      <div class="control-sublabel"><span>Charge q<sub>1</sub> (Top)</span><span id="thr-q1-val">+3.0 &mu;C</span></div>
-      <input type="range" id="thr-q1-slider" min="-5.0" max="5.0" step="0.5" value="3.0">
-      <div class="control-sublabel"><span>Charge q<sub>2</sub> (Bottom Left)</span><span id="thr-q2-val">-2.5 &mu;C</span></div>
-      <input type="range" id="thr-q2-slider" min="-5.0" max="5.0" step="0.5" value="-2.5">
-      <div class="control-sublabel"><span>Charge q<sub>3</sub> (Bottom Right)</span><span id="thr-q3-val">-2.5 &mu;C</span></div>
-      <input type="range" id="thr-q3-slider" min="-5.0" max="5.0" step="0.5" value="-2.5">
-      <div class="control-sublabel"><span>Triangle Size (d)</span><span id="thr-d-val">3.6</span></div>
-      <input type="range" id="thr-d-slider" min="2.0" max="5.8" step="0.2" value="3.6">
+      <div class="control-sublabel"><span>Charge q<sub>1</sub> (Top)</span><span id="thr-q1-val">+1.0 &mu;C</span></div>
+      <input type="range" id="thr-q1-slider" min="-5.0" max="5.0" step="0.5" value="1.0">
+      <div class="control-sublabel"><span>Charge q<sub>2</sub> (Bottom Left)</span><span id="thr-q2-val">-1.0 &mu;C</span></div>
+      <input type="range" id="thr-q2-slider" min="-5.0" max="5.0" step="0.5" value="-1.0">
+      <div class="control-sublabel"><span>Charge q<sub>3</sub> (Bottom Right)</span><span id="thr-q3-val">-1.5 &mu;C</span></div>
+      <input type="range" id="thr-q3-slider" min="-5.0" max="5.0" step="0.5" value="-1.5">
+      <div class="control-sublabel"><span>Triangle Size (d)</span><span id="thr-d-val">4.2</span></div>
+      <input type="range" id="thr-d-slider" min="2.0" max="5.8" step="0.2" value="4.2">
       <div class="note-warn"><b>&#9888; Field lines are generally not planar here.</b> Only the lines lying in the plane of the charges (z&nbsp;=&nbsp;0) stay in that plane; all others bend out of it. The cross-section shows just that plane &mdash; the full picture is given by the <b>3D view</b>.</div>
     </div>
 
@@ -397,6 +398,26 @@
       <input type="range" id="rod-l-slider" min="2.0" max="7.6" step="0.2" value="4.6">
       <div class="control-sublabel"><span>Rod Radius (r)</span><span id="rod-r-val">0.35</span></div>
       <input type="range" id="rod-r-slider" min="0.20" max="0.70" step="0.05" value="0.35">
+    </div>
+
+    <div class="control-group" id="line-group" style="display: none;">
+      <div class="control-sublabel"><span>Start from charge</span>
+        <select id="line-src"><option value="0">q1</option><option value="1">q2</option><option value="2">q3</option></select></div>
+      <div class="control-sublabel"><span>Launch elevation &theta; (above z = 0)</span><span id="line-th-val">60&deg;</span></div>
+      <input type="range" id="line-th" min="-90" max="90" step="1" value="60">
+      <div class="control-sublabel"><span>Launch azimuth &phi; (inside the z = 0 plane)</span><span id="line-ph-val">116&deg;</span></div>
+      <input type="range" id="line-ph" min="-180" max="180" step="1" value="116">
+      <div class="control-sublabel"><span>Marker position along the line</span></div>
+      <input type="range" id="line-t" min="0" max="1000" step="1" value="400">
+      <label class="checkbox-row"><input type="checkbox" id="line-chk-osc" checked><span>Osculating plane at the marker</span></label>
+      <label class="checkbox-row"><input type="checkbox" id="line-chk-E" checked><span>Field vector E at the marker</span></label>
+      <div class="control-sublabel"><span>Arrow scale (length = scale &times; |E|)</span><span id="line-escale-val">3.2</span></div>
+      <input type="range" id="line-escale" min="0.1" max="5" step="0.1" value="3.2">
+      <label class="checkbox-row"><input type="checkbox" id="line-chk-proj" checked><span>Projection onto the charge plane (z = 0)</span></label>
+      <label class="checkbox-row"><input type="checkbox" id="line-chk-plane" checked><span>Show the charge plane (z = 0)</span></label>
+      <div class="probe-box" id="line-stats"></div>
+      <div class="probe-box" id="line-pt"></div>
+      <div class="note-warn">A planar curve has torsion &tau;&nbsp;=&nbsp;0 everywhere. Here the osculating plane (purple) <b>turns</b> along the line, so &tau;&nbsp;&ne;&nbsp;0. Lines launched inside a mirror-symmetry plane of the charges (z&nbsp;=&nbsp;0, or x&nbsp;=&nbsp;0 when q<sub>2</sub>&nbsp;=&nbsp;q<sub>3</sub>) stay planar.</div>
     </div>
 
     <div class="control-group" id="slice-height-group" style="display: none;">
@@ -514,8 +535,8 @@
         </div>
         <div class="control-sublabel"><span id="lbl-lam">Wavelength (&lambda;)</span><span class="val-num" id="lam-val">9.5</span></div>
         <input type="range" id="lam-slider" min="4" max="16" step="0.5" value="9.5">
-        <div class="control-sublabel"><span id="lbl-spd">Animation Speed</span><span class="val-num" id="spd-val">1.2&times;</span></div>
-        <input type="range" id="spd-slider" min="0.1" max="2" step="0.1" value="1.2">
+        <div class="control-sublabel"><span id="lbl-spd">Animation Speed</span><span class="val-num" id="spd-val">1.5&times;</span></div>
+        <input type="range" id="spd-slider" min="0.1" max="2" step="0.1" value="1.5">
         <div class="control-sublabel"><span id="lbl-eden">E Field Line Density</span><span class="val-num" id="den-val">9</span></div>
         <input type="range" id="den-slider" min="3" max="12" step="1" value="9">
         <div class="control-sublabel"><span id="lbl-bden">B Field Line Density</span><span class="val-num" id="bden-val">9</span></div>
@@ -524,12 +545,19 @@
 
       <div class="control-group" id="grp-surf">
         <label class="checkbox-row" style="font-weight:700"><input type="checkbox" id="chk-surf" checked> <span>Equal-flux surfaces (E: tori, B: spheres)</span></label>
-        <div class="control-sublabel"><span>Surface cutaway (wedge facing the camera)</span><span class="val-num" id="wedge-val">90&deg;</span></div>
-        <input type="range" id="wedge-slider" min="0" max="180" step="5" value="90">
-        <div class="control-sublabel"><span>E surfaces opacity</span><span class="val-num" id="sope-val">3.0&times;</span></div>
-        <input type="range" id="sope-slider" min="0.2" max="4" step="0.1" value="3">
-        <div class="control-sublabel"><span>B surfaces opacity</span><span class="val-num" id="sopb-val">1.5&times;</span></div>
-        <input type="range" id="sopb-slider" min="0.2" max="3" step="0.1" value="1.5">
+        <div class="control-sublabel"><span>Surface cutaway (wedge facing the camera)</span><span class="val-num" id="wedge-val">0&deg;</span></div>
+        <input type="range" id="wedge-slider" min="0" max="180" step="5" value="0">
+        <div id="wedge-axis-row">
+          <div class="control-sublabel"><span>Cutaway orientation (circular / elliptical)</span></div>
+          <div class="btn-row">
+            <button type="button" id="btn-wax-h" class="ctrl-btn active" onclick="setWedgeAxis('h')">Horizontal (edge = Z)</button>
+            <button type="button" id="btn-wax-v" class="ctrl-btn" onclick="setWedgeAxis('v')">Vertical (edge = Y)</button>
+          </div>
+        </div>
+        <div class="control-sublabel"><span>E surfaces opacity</span><span class="val-num" id="sope-val">4.0&times;</span></div>
+        <input type="range" id="sope-slider" min="0.2" max="4" step="0.1" value="4">
+        <div class="control-sublabel"><span>B surfaces opacity</span><span class="val-num" id="sopb-val">1.3&times;</span></div>
+        <input type="range" id="sopb-slider" min="0.2" max="3" step="0.1" value="1.3">
         <label class="checkbox-row"><input type="checkbox" id="chk-sarr" checked> <span id="sarr-lbl">Arrows on section lines</span></label>
         <div class="subtitle" id="surf-note" style="display:none">Circular / elliptical: the red spheres are exact (B-lines are circles around M(r,t)). The E-lines are open spirals, so closed equal-flux E surfaces do not exist. E is shown as one spiral phase sheet; the stream surface is available for pure circular polarization only.</div>
         <div id="esurf-row" style="display:none">
@@ -2028,7 +2056,7 @@
   let twoQ1 = 3.0, twoQ2 = -3.0, twoD = 3.6;
 
   // Three Charges
-  let thrQ1 = 3.0, thrQ2 = -2.5, thrQ3 = -2.5, thrD = 3.6;
+  let thrQ1 = 1.0, thrQ2 = -1.0, thrQ3 = -1.5, thrD = 4.2;
 
   // Charged Rod
   let rodQ = 3.5, rodL = 4.6, rodR = 0.35;
@@ -3202,7 +3230,7 @@
 
   function build3DEquipotentials() {
     while (equipotential3DGroup.children.length) equipotential3DGroup.remove(equipotential3DGroup.children[0]);
-    if (!document.getElementById('chk-equipotential').checked || viewMode !== '3d') return;
+    if (!document.getElementById('chk-equipotential').checked || (viewMode !== '3d' && viewMode !== 'line')) return;
 
     const levels = getEquipotentialLevels();
     levels.forEach(lv => {
@@ -3306,7 +3334,7 @@
   // Marching Squares for crisp 2D Equipotential Contours on the active cross-section
   function build2DEquipotentialContours(isHoriz) {
     while (contours2DGroup.children.length) contours2DGroup.remove(contours2DGroup.children[0]);
-    if (!document.getElementById('chk-equipotential').checked || viewMode === '3d') return;
+    if (!document.getElementById('chk-equipotential').checked || viewMode === '3d' || viewMode === 'line') return;
 
     const N = 104;
     const step = planeSize / N;
@@ -3400,6 +3428,9 @@
   }
 
   function updateSectionVisuals() {
+    applyLineSpin();
+    fieldLinesGroup.visible = viewMode !== 'line';
+    lineGroup.visible = viewMode === 'line';
     const showPlane = document.getElementById('chk-plane').checked;
     const showHeatmap = document.getElementById('chk-heatmap').checked;
 
@@ -3449,6 +3480,7 @@
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
 
+    if (viewMode === 'line') return;
     const targetPlane = viewMode === 'horiz' ? horizPlane : vertPlane;
     if (!targetPlane.visible && viewMode === '3d') return;
     const hits = raycaster.intersectObject(targetPlane, false);
@@ -3461,6 +3493,197 @@
         `|E| = <b>${mag.toFixed(2)}</b> &nbsp;|&nbsp; V = <b>${V.toFixed(2)}</b> &nbsp;|&nbsp; E = (${probeE.x.toFixed(2)}, ${probeE.y.toFixed(2)}, ${probeE.z.toFixed(2)})`;
     }
   });
+
+  // --- Single field line explorer (two / three point charges) ---
+  const $l = id => document.getElementById(id);
+  const lineGroup = new THREE.Group();
+  const lineDyn = new THREE.Group();
+  lineGroup.visible = false;
+  const refPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+  const lineMarker = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.35 }));
+  const lineDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }));
+  const lineArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1.1, 0x7c3aed, 0.25, 0.14);
+  lineGroup.add(lineDyn, refPlane, lineMarker, lineDisc, lineArrow);
+  scene.add(lineGroup);
+  let linePts = [];
+  const LINE_DS = 0.04;
+
+  function traceSingleLine(ci, thDeg, phDeg) {
+    const ch = getPointChargesList();
+    const c0 = ch[ci], sgn = c0.q >= 0 ? 1 : -1;
+    const th = thDeg * Math.PI / 180, ph = phDeg * Math.PI / 180;
+    const dir = new THREE.Vector3(Math.cos(th) * Math.cos(ph), Math.cos(th) * Math.sin(ph), Math.sin(th));
+    const E = new THREE.Vector3();
+    // unit tangent of the line, oriented along the direction of travel (against E when started from a negative charge)
+    const f = p => {
+      E.set(0, 0, 0);
+      for (const c of ch) {
+        if (Math.abs(c.q) < 0.05) continue;
+        const dx = p.x - c.pos.x, dy = p.y - c.pos.y, dz = p.z - c.pos.z;
+        const r2 = dx * dx + dy * dy + dz * dz + 1e-9, k = c.q / (r2 * Math.sqrt(r2));
+        E.x += dx * k; E.y += dy * k; E.z += dz * k;
+      }
+      const l = E.length();
+      return l < 1e-9 ? null : E.clone().multiplyScalar(sgn / l);
+    };
+    let cur = c0.pos.clone().addScaledVector(dir, chargeRadius * 1.15);
+    const pts = [cur.clone()], stopR = chargeRadius * 1.05;
+    let end = -1;
+    for (let i = 0; i < 5000; i++) {
+      let hit = -1;
+      for (let j = 0; j < ch.length; j++) if (j !== ci && Math.abs(ch[j].q) >= 0.05 && cur.distanceTo(ch[j].pos) < stopR) hit = j;
+      if (hit >= 0) { end = hit; break; }
+      if (cur.length() > 14) break;
+      const k1 = f(cur); if (!k1) break;
+      const k2 = f(cur.clone().addScaledVector(k1, LINE_DS / 2)); if (!k2) break;
+      const k3 = f(cur.clone().addScaledVector(k2, LINE_DS / 2)); if (!k3) break;
+      const k4 = f(cur.clone().addScaledVector(k3, LINE_DS)); if (!k4) break;
+      cur = cur.clone().addScaledVector(k1, LINE_DS / 6).addScaledVector(k2, LINE_DS / 3).addScaledVector(k3, LINE_DS / 3).addScaledVector(k4, LINE_DS / 6);
+      pts.push(cur.clone());
+    }
+    return { pts, end };
+  }
+
+  // Frenet data (finite differences on the uniform-arclength RK4 samples)
+  function frenetAt(i0) {
+    const p = linePts, h = LINE_DS;
+    const i = Math.max(2, Math.min(p.length - 3, i0));
+    const d1 = p[i + 1].clone().sub(p[i - 1]).multiplyScalar(1 / (2 * h));
+    const d2 = p[i + 1].clone().add(p[i - 1]).addScaledVector(p[i], -2).multiplyScalar(1 / (h * h));
+    const d3 = p[i + 2].clone().sub(p[i - 2]).addScaledVector(p[i + 1].clone().sub(p[i - 1]), -2).multiplyScalar(1 / (2 * h * h * h));
+    const cr = d1.clone().cross(d2), cl = cr.length();
+    const T = d1.clone().normalize();
+    let N = null, B = null;
+    if (cl > 1e-6) {
+      N = cr.clone().normalize().cross(T).normalize();
+      B = T.clone().cross(N).normalize();
+    }
+    return { p: p[i], T, N, B, kappa: cl / Math.pow(d1.length(), 3), tau: cl > 1e-6 ? cr.dot(d3) / (cl * cl) : 0 };
+  }
+
+  // Max distance of the samples from their least-squares plane
+  function planeDeviation(pts) {
+    const n = pts.length, m = new THREE.Vector3();
+    pts.forEach(q => m.add(q)); m.multiplyScalar(1 / n);
+    let a = 0, b = 0, c = 0, d = 0, e = 0, g = 0;
+    pts.forEach(q => { const x = q.x - m.x, y = q.y - m.y, z = q.z - m.z; a += x * x; b += x * y; c += x * z; d += y * y; e += y * z; g += z * z; });
+    const tr = a + d + g;
+    let v = new THREE.Vector3(0.577, 0.601, 0.552); // power iteration on (tr*I - C): top vector = normal of the best plane
+    for (let it = 0; it < 80; it++) {
+      const w = new THREE.Vector3(tr * v.x - (a * v.x + b * v.y + c * v.z), tr * v.y - (b * v.x + d * v.y + e * v.z), tr * v.z - (c * v.x + e * v.y + g * v.z));
+      if (w.lengthSq() < 1e-18) break;
+      v = w.normalize();
+    }
+    let dev = 0;
+    pts.forEach(q => { dev = Math.max(dev, Math.abs(q.clone().sub(m).dot(v))); });
+    return dev;
+  }
+
+  function updateLineMarker() {
+    const n = linePts.length, pt = $l('line-pt');
+    if (n < 6) { lineMarker.visible = lineDisc.visible = lineArrow.visible = false; pt.innerHTML = ''; requestRender(); return; }
+    const F = frenetAt(Math.round(+$l('line-t').value / 1000 * (n - 1)));
+    lineMarker.visible = true;
+    lineMarker.position.copy(F.p);
+    lineDisc.visible = $l('line-chk-osc').checked && !!F.B;
+    if (F.B) {
+      lineDisc.position.copy(F.p);
+      lineDisc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(F.T, F.N, F.B));
+    }
+    const Ev = new THREE.Vector3();
+    computeEV(F.p.x, F.p.y, F.p.z, Ev);
+    const Em = Ev.length();
+    let clipped = false;
+    lineArrow.visible = $l('line-chk-E').checked && Em > 1e-9;
+    if (Em > 1e-9) {
+      lineArrow.position.copy(F.p);
+      lineArrow.setDirection(Ev.clone().normalize());
+      const k = +$l('line-escale').value, ARR_MAX = 6;
+      const len = Math.max(0.02, Math.min(Em * k, ARR_MAX));
+      lineArrow.setLength(len, Math.min(0.25, 0.4 * len), Math.min(0.14, 0.25 * len));
+      clipped = Em * k > ARR_MAX;
+      $l('line-escale-val').textContent = k.toFixed(1);
+    }
+    pt.innerHTML = `<b>At the marker:</b> z = <b>${F.p.z.toFixed(2)}</b> &nbsp;|&nbsp; curvature = <b>${F.kappa.toFixed(2)}</b> &nbsp;|&nbsp; torsion &tau; = <b>${F.tau.toFixed(2)}</b><br>` +
+      `|E| = <b>${Em.toFixed(2)}</b> &nbsp;|&nbsp; E = (${Ev.x.toFixed(2)}, ${Ev.y.toFixed(2)}, ${Ev.z.toFixed(2)})` +
+      (clipped ? '<br><b>Arrow clipped</b> at length 6 (|E| is larger): reduce the scale.' : '');
+    requestRender();
+  }
+
+  function buildSingleLine() {
+    while (lineDyn.children.length) {
+      const o = lineDyn.children[0]; lineDyn.remove(o);
+      if (o.geometry && o.geometry !== coneGeo) o.geometry.dispose();
+      if (o.material && o.material !== coneMat) o.material.dispose();
+    }
+    const ch = getPointChargesList(), sel = $l('line-src');
+    sel.options[2].disabled = ch.length < 3;
+    if (sel.selectedIndex < 0 || sel.selectedIndex >= ch.length) sel.selectedIndex = 0;
+    const ci = sel.selectedIndex, th = +$l('line-th').value, ph = +$l('line-ph').value;
+    $l('line-th-val').textContent = th + '\u00B0';
+    $l('line-ph-val').textContent = ph + '\u00B0';
+    const sz = thrD * 2.4 + 2;
+    refPlane.scale.set(sz, sz, 1);
+    refPlane.visible = $l('line-chk-plane').checked;
+    const stats = $l('line-stats');
+    if (Math.abs(ch[ci].q) < 0.05) {
+      linePts = [];
+      stats.innerHTML = 'This charge is \u2248 0: no field line starts here.';
+      updateLineMarker();
+      return;
+    }
+    const r = traceSingleLine(ci, th, ph);
+    linePts = r.pts;
+    if (linePts.length > 5) {
+      const sub = linePts.filter((_, i) => i % 3 === 0 || i === linePts.length - 1);
+      const curve = new THREE.CatmullRomCurve3(sub);
+      lineDyn.add(new THREE.Mesh(
+        new THREE.TubeGeometry(curve, Math.min(sub.length * 2, 500), 0.05, 10, false),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 })));
+      const projGeo = new THREE.BufferGeometry().setFromPoints(sub.map(q => new THREE.Vector3(q.x, q.y, 0.003)));
+      const proj = new THREE.Line(projGeo, new THREE.LineDashedMaterial({ color: 0x64748b, dashSize: 0.18, gapSize: 0.12 }));
+      proj.computeLineDistances();
+      proj.visible = $l('line-chk-proj').checked;
+      lineDyn.add(proj);
+      const ev = new THREE.Vector3();
+      [0.25, 0.5, 0.75].forEach(fr => {
+        const q = linePts[Math.floor(linePts.length * fr)];
+        computeEV(q.x, q.y, q.z, ev);
+        if (ev.lengthSq() < 1e-10) return;
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.copy(q);
+        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ev.normalize());
+        lineDyn.add(cone);
+      });
+      let zMax = 0;
+      linePts.forEach(q => { zMax = Math.max(zMax, Math.abs(q.z)); });
+      const dev = planeDeviation(linePts);
+      const last = linePts[linePts.length - 1];
+      const endTxt = r.end >= 0 ? 'ends on <b>q' + (r.end + 1) + '</b>' : (last.length() > 14 ? 'goes off to infinity' : 'stops near a field null');
+      stats.innerHTML = `Starts from <b>q${ci + 1}</b>, ${endTxt}<br>` +
+        `max |z| = <b>${zMax.toFixed(2)}</b> &nbsp;|&nbsp; length = <b>${((linePts.length - 1) * LINE_DS).toFixed(2)}</b><br>` +
+        `max deviation from best-fit plane = <b>${dev.toFixed(3)}</b> &rarr; <b>${dev < 0.02 ? 'planar' : 'non-planar'}</b>`;
+    } else {
+      stats.innerHTML = 'The line is too short to analyse.';
+    }
+    updateLineMarker();
+  }
+  ['line-src', 'line-th', 'line-ph', 'line-chk-plane', 'line-chk-proj'].forEach(id => {
+    $l(id).addEventListener('input', buildSingleLine);
+    $l(id).addEventListener('change', buildSingleLine);
+  });
+  $l('line-t').addEventListener('input', updateLineMarker);
+  // OrbitControls orbits about the vertical (y) axis. In Single Line mode the scene content is turned by -90 deg about x,
+  // so the z axis (normal of the charge plane) becomes vertical and mouse/touch rotation goes around it.
+  // Reset outside the Single Line mode.
+  function applyLineSpin() {
+    const rx = viewMode === 'line' ? -Math.PI / 2 : 0;
+    sourceGroup.rotation.x = lineGroup.rotation.x = equipotential3DGroup.rotation.x = sectionGroup.rotation.x = rx;
+    requestRender();
+  }
+  $l('line-chk-osc').addEventListener('change', updateLineMarker);
+  $l('line-chk-E').addEventListener('change', updateLineMarker);
+  $l('line-escale').addEventListener('input', updateLineMarker);
 
   // --- 7. Tabs & Camera Controls ---
   let targetCamPos = new THREE.Vector3(11.5, 7.5, 13.5);
@@ -3489,9 +3712,13 @@
     const legend = document.getElementById('legend-box');
     const signed = document.getElementById('chk-heatmap-signed').checked;
     const heatTxt = signed ? 'heatmap coloured by the sign of V (red V &gt; 0, blue V &lt; 0; intensity = |E|)' : '|E| heatmap';
+    if (viewMode === 'line') {
+      legend.innerHTML = '<b>Single line:</b> one field line (amber, arrows show the direction of <b>E</b>) launched from the chosen charge in the chosen direction. The purple marker carries the field vector <b>E</b> (arrow, tangent to the line) and the osculating plane, which keeps its orientation for a planar curve and turns for a genuinely 3D one.';
+      return;
+    }
     if (viewMode === '3d') {
       legend.innerHTML = 'Electric field lines point away from positive charges (red) and toward negative charges (blue).';
-      if (sourceType === 'three') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Non-planar lines.</b> Only lines lying in the charge plane are planar; the rest are genuine 3D curves, so the full picture comes only from this 3D view.</span>';
+      if (sourceType === 'three') legend.innerHTML += '<span class="sec-warn"><b>&#9888; Non-planar lines.</b> Only lines lying in the charge plane are planar; the rest are genuine 3D curves, so the full picture comes only from this 3D view. Use <b>Single Line</b> to follow one line.</span>';
     } else if (viewMode === 'vert') {
       legend.innerHTML = '<b>Vertical cross-section (z = 0):</b> in-plane field lines, ' + heatTxt + ', and equipotential contours (red V &gt; 0, blue V &lt; 0).';
     } else {
@@ -3516,19 +3743,27 @@
     hb.disabled = !horizOk;
     hb.title = horizOk ? '' : 'Not available: for point charges a horizontal slice is not a symmetry plane, use Vertical or 3D';
     if (!horizOk && viewMode === 'horiz') setView('vert');
+    const lineOk = (type === 'three');
+    const lb = document.getElementById('btn-line');
+    lb.disabled = !lineOk;
+    lb.title = lineOk ? '' : 'Available for the three-charge system only';
+    if (!lineOk && viewMode === 'line') setView('3d');
     rebuildAll();
     updateLegend();
   }
 
   function setView(mode) {
     if (mode === 'horiz' && document.getElementById('btn-horiz').disabled) return;
+    if (mode === 'line' && document.getElementById('btn-line').disabled) return;
     viewMode = mode;
     document.getElementById('btn-3d').classList.toggle('active', mode === '3d');
     document.getElementById('btn-vert').classList.toggle('active', mode === 'vert');
     document.getElementById('btn-horiz').classList.toggle('active', mode === 'horiz');
     document.getElementById('slice-height-group').style.display = (mode === 'horiz') ? 'flex' : 'none';
+    document.getElementById('btn-line').classList.toggle('active', mode === 'line');
+    document.getElementById('line-group').style.display = (mode === 'line') ? 'flex' : 'none';
 
-    const allowRotate = (mode === '3d');
+    const allowRotate = (mode === '3d' || mode === 'line');
     if ('enableRotate' in controls) controls.enableRotate = allowRotate;
     const hintEl = document.getElementById('hint');
     if (hintEl) {
@@ -3537,7 +3772,7 @@
         : 'Right-drag: Pan • Scroll: Zoom (Rotation locked in cross-section)';
     }
 
-    if (mode === '3d') {
+    if (mode === '3d' || mode === 'line') {
       targetCamPos.set(11.5, 7.5, 13.5);
       probeBox.innerHTML = 'Switch to a cross-section to measure <b>E</b> and <b>V</b>';
     } else if (mode === 'vert') {
@@ -3549,6 +3784,11 @@
     }
     targetLookAt.set(0, 0, 0);
     isTransitioning = true;
+    if (mode === 'line') {
+      const eqChk = document.getElementById('chk-equipotential');
+      if (!eqChk.dataset.lineInit) { eqChk.dataset.lineInit = '1'; eqChk.checked = true; }
+      buildSingleLine();
+    }
     updateLegend();
     updateSectionVisuals();
     requestRender();
@@ -3557,6 +3797,7 @@
   function rebuildAll() {
     buildSourceMesh();
     buildField();
+    if (viewMode === 'line') buildSingleLine();
   }
 
   // Sphere sliders
@@ -3777,10 +4018,11 @@
   //   Z = viewer axis (Poynting vector of circularly polarized wave points along +/-Z)
   const R = 8, N = 96, C0 = 1.5;
   let dipoleMode = 'crossed'; // 'single' | 'crossed'
-  let lambda = 9.5, k = 2 * Math.PI / lambda, speed = 1.2, paused = false, phase = 0;
+  let lambda = 9.5, k = 2 * Math.PI / lambda, speed = 1.5, paused = false, phase = 0;
   let deltaDeg = 90, delta = Math.PI / 2, amp2 = 1.0;
   let eDen = 9, dLevel = 1.2 / 7, lineStep = Math.max(1, Math.round(7 / 3));
   let bTarget = 12;
+  let lamBeforeSurfOff = null;
   let viewMode = '3d', sliceMode = false, ringEquatorOnly = false;
 
   const isLinearState = () => amp2 < 0.005 || Math.abs(Math.sin(delta)) < 0.005;
@@ -4770,11 +5012,14 @@
   // Circular / elliptical case: B-lines are circles around M(r,t), so the red spheres stay exact (alpha ~ |M x r_hat|);
   // the E-lines are open spirals, hence no E flux surfaces: E remains as lines.
   const SF_NPHI = 64, SF_SE = 12000, SF_SB = 2000, SPH_MAX = 64;
-  let surfMode = true, wedgeDeg = 90, sfAmp = 1;
+  let surfMode = true, wedgeDeg = 0, sfAmp = 1;
+  let wedgeAxisY = false;                                  // false: wedge edge along Z (horizontal axis), true: along Y (vertical axis)
+  const wedgeAxisU = { value: 0 };
+  const wedgeAz = () => wedgeAxisY ? Math.atan2(wedgeRef.z, wedgeRef.x) : Math.atan2(wedgeRef.y, wedgeRef.x);
   const wedgeRef = new THREE.Vector3(11.5, 7.5, 13.5);   // the wedge faces this point; it stays fixed while the scene is orbited
   const sfU = { uPhi0: { value: 0 }, uArc: { value: 2 * Math.PI }, uOp: { value: 1 }, uDim: { value: 1 } };
   const sfUE = { value: 1 }, sfUB = { value: 1 };            // opacity of the E (blue) and B (red) surfaces
-  let opE = 3, opB = 1.5, sfDimF = 1;                            // slider values and the "dim lines" factor
+  let opE = 4, opB = 1.3, sfDimF = 1;                            // slider values and the "dim lines" factor
   function sfApplyOp() { sfUE.value = opE * sfDimF; sfUB.value = opB * sfDimF; sfU.uDim.value = sfDimF; arrMatE.opacity = arrMatB.opacity = sfDimF; }
   const sfGroup = new THREE.Group(); scene.add(sfGroup);
   const sfWin = r => { const t = Math.min(1, Math.max(0, (r - 0.35 * R) / (0.65 * R))); return 1 - t * t * (3 - 2 * t); };
@@ -4838,13 +5083,13 @@
       vA = (1.0 - exp(-4.0 * length(cross(M, n)) / uK2)) * (1.0 - t * t * (3.0 - 2.0 * t));
       vP = n * aRM.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
     }`;
-  const SPH_FS = `uniform vec3 uCol; uniform float uOp; uniform float uMax; uniform float uCamAz; uniform float uWedge; varying float vA; varying vec3 vP;
+  const SPH_FS = `uniform vec3 uCol; uniform float uOp; uniform float uMax; uniform float uCamAz; uniform float uWedge; uniform float uAxis; varying float vA; varying vec3 vP;
     void main() {
-      float a = atan(vP.y, vP.x);
+      float a = uAxis > 0.5 ? atan(vP.z, vP.x) : atan(vP.y, vP.x);
       if (abs(atan(sin(a - uCamAz), cos(a - uCamAz))) < 0.5 * uWedge) discard;
       gl_FragColor = vec4(uCol, uMax * vA * uOp);
     }`;
-  const sphMat = new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(0xdc2626) }, uMax: { value: 0.22 }, uOp: sfUB, uK2: { value: 1 }, uCamAz: { value: 0 }, uWedge: { value: 0 } },
+  const sphMat = new THREE.ShaderMaterial({ uniforms: { uCol: { value: new THREE.Color(0xdc2626) }, uMax: { value: 0.22 }, uOp: sfUB, uK2: { value: 1 }, uCamAz: { value: 0 }, uWedge: { value: 0 }, uAxis: wedgeAxisU },
     vertexShader: SPH_VS, fragmentShader: SPH_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const sphMesh = new THREE.Mesh(sphGeo, sphMat); sphMesh.frustumCulled = false; sphMesh.visible = false; sphMesh.renderOrder = 2; scene.add(sphMesh);
 
@@ -4856,6 +5101,7 @@
     sphMesh.visible = showB && !linMode;
     $('surf-note').style.display = (on && !linMode) ? '' : 'none';
     $('sarr-lbl').textContent = linMode ? 'Arrows along section lines (field direction)' : 'Arrows on section arcs: E (blue) + B (red) pairs';
+    { const dis = linMode || !on; $('btn-wax-h').disabled = $('btn-wax-v').disabled = dis; $('wedge-axis-row').style.opacity = dis ? 0.4 : 1; }
     if (!on) return;
     sfAmp = ampScale;
     sfGroup.rotation.z = rotZ;                              // revolve axis = the (tilted) linear dipole axis
@@ -4888,10 +5134,10 @@
         sphA[3 * m] = fronts[j]; sphA[3 * m + 1] = _mTmp[0]; sphA[3 * m + 2] = _mTmp[1]; m++;
       }
       sphGeo.instanceCount = m; sphAttr.needsUpdate = true;
-      sphMat.uniforms.uK2.value = k * k; sphMat.uniforms.uCamAz.value = Math.atan2(cam.y, cam.x); sphMat.uniforms.uWedge.value = w;
+      sphMat.uniforms.uK2.value = k * k; sphMat.uniforms.uCamAz.value = wedgeAz(); sphMat.uniforms.uWedge.value = w;
       egBegin(egB);   // bright edge: meridian arcs of every sphere on the two cut planes
       if (w > 0) {
-        const az = Math.atan2(cam.y, cam.x);
+        const az = wedgeAz();
         for (let j = 0; j < fronts.length && j / 2 < SPH_MAX; j += 2) {
           evalM(fronts[j], phase, _mTmp); egMx = _mTmp[0]; egMy = _mTmp[1];
           egArc(egB, fronts[j], az - w / 2, egAlphaB); egArc(egB, fronts[j], az + w / 2, egAlphaB);
@@ -4928,8 +5174,15 @@
     if (doE) arPut(arE, x, y, z, EV.Ex, EV.Ey, EV.Ez, sc);
     if (doB) arPut(arB, x, y, z, EV.Bx, EV.By, EV.Bz, sc);
   }
+  // point of the cut half-plane: polar angle th from the wedge-edge axis (Z, or Y for the vertical cutaway), azimuth psi about that axis
+  const mer = (r, th, psi, out) => {
+    const st = Math.sin(th), c = Math.cos(th);
+    if (wedgeAxisY) { out[0] = r * st * Math.cos(psi); out[1] = r * c; out[2] = r * st * Math.sin(psi); }
+    else { out[0] = r * st * Math.cos(psi); out[1] = r * st * Math.sin(psi); out[2] = r * c; }
+  };
+  const _mp = [0, 0, 0];
   function arPairArc(r, psi, doE, doB) {          // two points on the meridian semicircle of radius r in the half-plane at azimuth psi
-    for (const th of [1.05, Math.PI - 1.05]) arPair(r * Math.sin(th) * Math.cos(psi), r * Math.sin(th) * Math.sin(psi), r * Math.cos(th), r, doE, doB);
+    for (const th of [1.05, Math.PI - 1.05]) { mer(r, th, psi, _mp); arPair(_mp[0], _mp[1], _mp[2], r, doE, doB); }
   }
   function sfArrowsLinear(rotZ, w, az, doE, doB) {   // linear dipole: ordinary arrows along the lines of both cut planes (E: Psi-contours, B: sphere arcs = B-circles piercing the plane)
     arBegin(arE); arBegin(arB);
@@ -4986,10 +5239,9 @@
     S.al[2 * S.n] = a0; S.al[2 * S.n + 1] = a1; S.n++;
   }
   function egArc(S, r, psi, fn) {                             // meridian semicircle of radius r in the half-plane at azimuth psi (about Z)
-    const cp = Math.cos(psi), sp = Math.sin(psi);
     let px = 0, py = 0, pz = 0, pa = 0;
     for (let i = 0; i <= EG_NA; i++) {
-      const th = i / EG_NA * Math.PI, st = Math.sin(th), x = r * st * cp, y = r * st * sp, z = r * Math.cos(th), a = fn(x, y, z, r);
+      mer(r, i / EG_NA * Math.PI, psi, _mp); const x = _mp[0], y = _mp[1], z = _mp[2], a = fn(x, y, z, r);
       if (i) egPush(S, px, py, pz, pa, x, y, z, a);
       px = x; py = y; pz = z; pa = a;
     }
@@ -5009,13 +5261,53 @@
       if (egSarr) arPairArc(rr, psi, true, egDoB);
     }
   }
+  // Vertical cutaway: the sheet (azimuth about Z = phA(r)) meets the half-plane through the Y axis along curves f(r,th) = phA(r) - phZ(th) = 2 pi n.
+  const EGY_NT = 40, egyF = new Float64Array(EGY_NT + 1), egyPt = [0, 0, 0, 0, 0, 0, 0, 0], egyR = [0, 0, 0, 0];
+  function egPhaseY(psi) {
+    const cp = Math.cos(psi), TP = 2 * Math.PI, dth = Math.PI / EGY_NT;
+    for (let j = 0; j <= EGY_NT; j++) {            // continuous azimuth about Z of the half-plane point at polar angle j*dth about Y
+      const th = j * dth; let a = Math.atan2(Math.cos(th), Math.sin(th) * cp);
+      if (cp < 0 && a < 0) a += TP;
+      egyF[j] = a;
+    }
+    let cnt = 0;
+    for (let i = 0; i < PH_NR - 1; i++) {
+      const r0 = 0.9 + (R - 0.9) * i / (PH_NR - 1), r1 = 0.9 + (R - 0.9) * (i + 1) / (PH_NR - 1);
+      for (let j = 0; j < EGY_NT; j++) {
+        const f00 = phA[i] - egyF[j], f10 = phA[i + 1] - egyF[j], f01 = phA[i] - egyF[j + 1], f11 = phA[i + 1] - egyF[j + 1];
+        const lo = Math.min(f00, f10, f01, f11), hi = Math.max(f00, f10, f01, f11);
+        for (let n = Math.ceil(lo / TP); n * TP <= hi; n++) {
+          const L = n * TP, g00 = f00 - L, g10 = f10 - L, g01 = f01 - L, g11 = f11 - L;
+          let m = 0;
+          const edge = (ga, gb, ra, ta, rb, tb) => {
+            if ((ga >= 0) === (gb >= 0)) return;
+            const t = ga / (ga - gb); egyPt[2 * m] = ra + t * (rb - ra); egyPt[2 * m + 1] = ta + t * (tb - ta); m++;
+          };
+          const t0 = j * dth, t1 = (j + 1) * dth;
+          edge(g00, g10, r0, t0, r1, t0);   // bottom
+          edge(g10, g11, r1, t0, r1, t1);   // right
+          edge(g01, g11, r0, t1, r1, t1);   // top
+          edge(g00, g01, r0, t0, r0, t1);   // left
+          for (let q = 0; q + 1 < m; q += 2) {
+            let x0, y0, z0, x1, y1, z1;
+            mer(egyPt[2 * q], egyPt[2 * q + 1], psi, _mp); x0 = _mp[0]; y0 = _mp[1]; z0 = _mp[2];
+            mer(egyPt[2 * q + 2], egyPt[2 * q + 3], psi, _mp); x1 = _mp[0]; y1 = _mp[1]; z1 = _mp[2];
+            const ra = egyPt[2 * q], rb = egyPt[2 * q + 2];
+            egPush(egE, x0, y0, z0, eAlpha(x0, y0, z0, ra), x1, y1, z1, eAlpha(x1, y1, z1, rb));
+            if (egSarr && (cnt++ % 8) === 0) arPair(0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1), 0.5 * (ra + rb), true, egDoB);
+          }
+        }
+      }
+    }
+  }
   const _cp = [0, 0, 0, 0], _cq = [0, 0, 0, 0];
   function stCross(v0, v1, cp, sp, out) {
     const x0 = stPos[3 * v0], y0 = stPos[3 * v0 + 1], x1 = stPos[3 * v1], y1 = stPos[3 * v1 + 1];
-    const s0 = -x0 * sp + y0 * cp, s1 = -x1 * sp + y1 * cp;
+    const w0 = wedgeAxisY ? stPos[3 * v0 + 2] : y0, w1 = wedgeAxisY ? stPos[3 * v1 + 2] : y1;   // second in-plane coordinate: z for the vertical cutaway
+    const s0 = -x0 * sp + w0 * cp, s1 = -x1 * sp + w1 * cp;
     if (s0 * s1 >= 0) return false;
     const t = s0 / (s0 - s1), x = x0 + t * (x1 - x0), y = y0 + t * (y1 - y0);
-    if (x * cp + y * sp <= 0) return false;
+    if ((wedgeAxisY ? x * cp + (w0 + t * (w1 - w0)) * sp : x * cp + y * sp) <= 0) return false;
     out[0] = x; out[1] = y; out[2] = stPos[3 * v0 + 2] + t * (stPos[3 * v1 + 2] - stPos[3 * v0 + 2]); out[3] = stAl[v0] + t * (stAl[v1] - stAl[v0]);
     return true;
   }
@@ -5041,7 +5333,7 @@
   function effE() { return (!surfMode || isLinearState()) ? 'lines' : (isCircPol() ? eSurfMode : 'phase'); }
   let eSurfMode = 'phase';
   const eSheetMat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(0x2563eb) }, uMax: { value: 0.2 }, uOp: sfUE, uCamAz: { value: 0 }, uWedge: { value: 0 } },
+    uniforms: { uCol: { value: new THREE.Color(0x2563eb) }, uMax: { value: 0.2 }, uOp: sfUE, uCamAz: { value: 0 }, uWedge: { value: 0 }, uAxis: wedgeAxisU },
     vertexShader: 'attribute float aAl; varying float vA; varying vec3 vP; void main() { vA = aAl; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: SPH_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const eAlpha = (x, y, z, r) => { evalEB(x, y, z, phase); return (1 - Math.exp(-4 * Math.hypot(EV.Ex, EV.Ey, EV.Ez) / (k * k))) * sfWin(r); };
@@ -5129,7 +5421,7 @@
     ['den-slider', 'bden-slider'].forEach(id => { $(id).disabled = (surfMode && !linMode && eff === 'phase'); $(id).style.opacity = $(id).disabled ? 0.4 : 1; });
     egE.obj.visible = false; if (!linMode) { arE.m.visible = false; arB.m.visible = false; }
     phMesh.visible = mode === 'phase'; stMesh.visible = mode === 'stream';
-    const anyE = phMesh.visible || stMesh.visible, w = wedgeDeg * Math.PI / 180, az = Math.atan2(wedgeRef.y, wedgeRef.x);
+    const anyE = phMesh.visible || stMesh.visible, w = wedgeDeg * Math.PI / 180, az = wedgeAz();
     if (anyE) {
       eSheetMat.uniforms.uCamAz.value = az;
       eSheetMat.uniforms.uWedge.value = w;
@@ -5140,7 +5432,7 @@
     arBegin(arE); arBegin(arB);
     if (anyE) {
       egBegin(egE);
-      if (w > 0) for (const psi of [az - w / 2, az + w / 2]) { if (phMesh.visible) egPhase(psi); else egStream(psi); }
+      if (w > 0) for (const psi of [az - w / 2, az + w / 2]) { if (phMesh.visible) { if (wedgeAxisY) egPhaseY(psi); else egPhase(psi); } else egStream(psi); }
       egEnd(egE);
     }
     if (sarr && sphMesh.visible) {                 // arrows on the red arcs: B plus (if an E surface is shown) the E vector at the same point
@@ -5810,7 +6102,8 @@
       amp2 = 1.0;
       deltaDeg = 90;
       delta = Math.PI / 2;
-      lambda = 14.0;
+      lambda = surfMode ? 4.0 : 16.0;   // dense wavefronts suit the surfaces; plain lines need the longest wavelength
+      lamBeforeSurfOff = null;
       eDen = 7;
       bTarget = 12;
       cutTh = Math.PI / 2;
@@ -5886,7 +6179,21 @@
   $('chk-icomp').onchange = e => { iComp = e.target.checked; iDirty = true; };
   $('irad-slider').oninput = e => { const old = iRI; iRI = +e.target.value; $('irad-val').textContent = iRI; camera.position.multiplyScalar(iRI / old); rfScale(); iDirty = true; };
   $('ipr-slider').oninput = e => window.setGamma(+e.target.value);
-  $('chk-surf').onchange = e => { surfMode = e.target.checked; applyViewState(); };
+  const setLambda = v => { lambda = v; k = 2 * Math.PI / lambda; $('lam-slider').value = v; $('lam-val').textContent = lambda.toFixed(1); iDirty = true; calibrateB(); };
+  $('chk-surf').onchange = e => {
+    surfMode = e.target.checked;
+    if (dipoleMode === 'crossed') {      // lines at a short wavelength turn into a mess: go to the maximum without surfaces, restore on return
+      const lmax = +$('lam-slider').max;
+      if (!surfMode) { if (lambda !== lmax) { lamBeforeSurfOff = lambda; setLambda(lmax); } }
+      else if (lamBeforeSurfOff !== null) { if (lambda === lmax) setLambda(lamBeforeSurfOff); lamBeforeSurfOff = null; }
+    }
+    applyViewState();
+  };
+  window.setWedgeAxis = a => {
+    wedgeAxisY = (a === 'v'); wedgeAxisU.value = wedgeAxisY ? 1 : 0;
+    $('btn-wax-h').classList.toggle('active', !wedgeAxisY); $('btn-wax-v').classList.toggle('active', wedgeAxisY);
+  };
+  sfE.line.visible = sfB.line.visible = wedgeDeg > 0;
   $('wedge-slider').oninput = e => { wedgeDeg = +e.target.value; $('wedge-val').innerHTML = e.target.value + '&deg;'; sfE.line.visible = sfB.line.visible = wedgeDeg > 0; };
   $('sope-slider').oninput = e => { opE = +e.target.value; $('sope-val').innerHTML = opE.toFixed(1) + '&times;'; sfApplyOp(); };
   $('sopb-slider').oninput = e => { opB = +e.target.value; $('sopb-val').innerHTML = opB.toFixed(1) + '&times;'; sfApplyOp(); };
