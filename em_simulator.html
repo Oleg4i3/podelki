@@ -1682,8 +1682,40 @@
     const act = [0, 1].filter(n => Math.abs(crossAxis(n).I) >= 0.1).sort((p, q) => Math.abs(crossAxis(q).I) - Math.abs(crossAxis(p).I));
     [[0.7, 0], [0.7, 180], [1.4, 90], [1.4, -90], [1.4, 0], [1.4, 180], [2.4, 90], [2.4, -90], [2.4, 0], [2.4, 180], [0.7, 90], [0.7, -90]]
       .forEach(([r, ph]) => act.forEach(n => list.push(crossSeed(n, r, ph, 0))));
-    [[0, 6, 0], [0, -6, 0], [4, 0, 0], [-4, 0, 0], [0, 0, h + 2.5], [0, 0, -h - 2.5]].forEach(p => list.push(new THREE.Vector3(...p)));
+    [[0, 6, 0], [0, -6, 0], [4, 0, 0], [-4, 0, 0], [0, 0, h + 2.5], [0, 0, -h - 2.5],
+      [3, 3, 0], [-3, 3, 0], [3, 3, 2], [-3, 3, -2], [2, 0, 3], [0, 2, -3], [3, -3, 1.5], [-3, -3, -1.5], [5, 2, 0], [2, 5, 0]].forEach(p => list.push(new THREE.Vector3(...p)));
     return list;
+  }
+
+  // Symmetry of the configuration (a half-turn about an axis in the plane z = 0 that swaps the wires and maps B to B):
+  //   I1 = +I2: axis n = (sin(a/2), cos(a/2), 0);   I1 = -I2: axis (cos(a/2), -sin(a/2), 0).
+  // Without it the set of lines would depend on which wire a seed was attached to, and equal currents would give different pictures.
+  function crossSymmetry() {
+    if (Math.abs(xw.i1) < 0.1 || Math.abs(xw.i2) < 0.1) return null;
+    const h = xw.ang * Math.PI / 360;
+    let nx, ny;
+    if (Math.abs(xw.i1 - xw.i2) < 1e-9) { nx = Math.sin(h); ny = Math.cos(h); }
+    else if (Math.abs(xw.i1 + xw.i2) < 1e-9) { nx = Math.cos(h); ny = -Math.sin(h); }
+    else return null;
+    return p => { const d = 2 * (p.x * nx + p.y * ny); return new THREE.Vector3(d * nx - p.x, d * ny - p.y, -p.z); };
+  }
+
+  // Total number of turns that a line makes round the axis of either wire (the larger of the two).
+  // A line that winds hundreds of times round a wire is a dense spiral, which on the screen is a semi-transparent cone, not a line.
+  const CROSS_MAX_TURNS = 60;
+  function crossTurns(pts) {
+    let best = 0;
+    for (let n = 0; n < 2; n++) {
+      const w = crossAxis(n); let prev = 0, tot = 0, first = true;
+      for (let i = 0; i < pts.length; i += 2) {
+        const q = pts[i], t = q.x * w.ux + q.y * w.uy, rx = q.x - t * w.ux, ry = q.y - t * w.uy;
+        const a = Math.atan2(q.z - w.z0, rx * w.uy - ry * w.ux);
+        if (!first) { let d = a - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; tot += d; }
+        prev = a; first = false;
+      }
+      best = Math.max(best, Math.abs(tot) / (2 * Math.PI));
+    }
+    return best;
   }
 
   // Takes whole lines from the candidates until xw.count are drawn. A candidate is rejected if its seed lies inside the neighbourhood of a
@@ -1704,26 +1736,42 @@
       }
       return false;
     };
-    let omitted = 0, tries = 0;
-    for (const seed of cand) {
-      if (picked.length >= xw.count || tries >= 24) break;
-      if (near(seed.x, seed.y, seed.z, 0.8 * dSep(seed.x, seed.y, seed.z))) continue;
-      tries++;
-      const tr = traceCrossLine(seed, 0.08), pts = tr.pts;
-      if (!tr.complete || pts.length < 6) { omitted++; continue; }
+    const sym = crossSymmetry();
+    const add = pts => {
+      for (let i = 0; i < pts.length; i += 3) {
+        const p = pts[i], kk = key(Math.floor(p.x / CS), Math.floor(p.y / CS), Math.floor(p.z / CS));
+        let cell = grid.get(kk); if (!cell) grid.set(kk, cell = []); cell.push(p.x, p.y, p.z);
+      }
+    };
+    // true if more than 30 % of the visible part of the line lies in the neighbourhood of lines already taken
+    const repeats = pts => {
       let tot = 0, hit = 0;
       for (let i = 0; i < pts.length; i += 4) {
         const p = pts[i]; if (fadeAlpha(p.x, p.y, p.z) < 0.3) continue;
         tot++; if (near(p.x, p.y, p.z, dSep(p.x, p.y, p.z))) hit++;
       }
-      if (tot && hit / tot > 0.3) continue;                                  // repeats a line that is already drawn
-      for (let i = 0; i < pts.length; i += 3) {
-        const p = pts[i], kk = key(Math.floor(p.x / CS), Math.floor(p.y / CS), Math.floor(p.z / CS));
-        let cell = grid.get(kk); if (!cell) grid.set(kk, cell = []); cell.push(p.x, p.y, p.z);
+      return tot > 0 && hit / tot > 0.3;
+    };
+    let omitted = 0, tries = 0;
+    for (const seed of cand) {
+      if (picked.length >= xw.count || tries >= 40) break;
+      if (near(seed.x, seed.y, seed.z, 0.8 * dSep(seed.x, seed.y, seed.z))) continue;
+      tries++;
+      const tr = traceCrossLine(seed, 0.08), pts = tr.pts;
+      if (!tr.complete || pts.length < 6 || crossTurns(pts) > CROSS_MAX_TURNS) { omitted++; continue; }
+      if (repeats(pts)) continue;                                            // repeats a line that is already drawn
+      add(pts);
+      // symmetric configuration: the mirror line is the image of this one, and the two are always taken together
+      let mirror = null;
+      if (sym) {
+        const im = pts.map(sym);
+        if (!repeats(im)) mirror = im;                                       // otherwise the line is its own image
+        if (mirror && picked.length + 2 > xw.count) { grid.clear(); picked.forEach(add); continue; }
       }
       picked.push(pts);
+      if (mirror) { add(mirror); picked.push(mirror); }
     }
-    return { picked, omitted };
+    return { picked, omitted, sym: !!sym };
   }
 
   // Planar fields: parallel wires (angle 0) or a single current. B does not depend on the position s along the wire axis u,
@@ -1807,7 +1855,7 @@
   function buildCrossField() {
     const up = new THREE.Vector3(0, 1, 0), bVec = new THREE.Vector3();
     const planar = xw.ang === 0 || Math.abs(xw.i1) < 0.1 || Math.abs(xw.i2) < 0.1;
-    let omitted = 0, shortfall = -1;
+    let omitted = 0, shortfall = -1, symNote = '';
     if (planar) omitted = buildCrossPlanar();
     else {
       const sel = selectCrossLines();
@@ -1825,10 +1873,11 @@
         tracedLines.push({ pts, isVertPlane: false, color: 0xffffff, opacity: pts.length > 8000 ? 0.32 : 0.65, mesh: line, cones });
       });
       shortfall = sel.picked.length < xw.count ? sel.picked.length : -1;
+      symNote = sel.sym ? 'The currents are ' + (xw.i1 === xw.i2 ? 'equal' : 'equal and opposite') + ', so the picture is symmetric and the lines are drawn in mirror pairs. ' : '';
       omitted = sel.omitted;
     }
     document.getElementById('x-note').textContent = planar ? (omitted ? omitted + ' line(s) not drawn: too many turns to follow to the edge of the scene.' : '')
-      : (shortfall >= 0 ? 'Only ' + shortfall + ' distinct line(s) fit: any further one would repeat a line already drawn' + (omitted ? ' or is too long to follow to the edge of the scene.' : '.') : '');
+      : symNote + (shortfall >= 0 ? 'Only ' + shortfall + ' distinct line(s) fit: any further one would repeat a line already drawn' + (omitted ? ' or is too long to follow to the edge of the scene.' : '.') : '');
     document.getElementById('x-count-row').style.display = (planar || viewMode === 'line') ? 'none' : 'flex';
   }
 
