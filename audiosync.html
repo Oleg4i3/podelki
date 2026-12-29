@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your audio on video</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:8px;background:#f7f9fb;color:#17222d;font:15px system-ui,sans-serif}
+video{display:block;height:150px;max-width:100%;margin:4px auto;background:#dde4ea}
+canvas{display:block;width:100%;background:#fff;border:1px solid #c5d0da;touch-action:none;margin-bottom:4px}
+#ov{height:48px}#cv,#ce{height:26vh;min-height:130px}
+.r{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+button,.f{padding:10px 12px;border:1px solid #9fb0bf;border-radius:6px;background:#fff;color:inherit;font:inherit}
+button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}#st{min-height:2.6em}input[type=range]{flex:1;min-width:120px}.r label:not(.f){display:flex;gap:6px;flex:1;min-width:240px;align-items:center}.f{white-space:nowrap}
+button,.f,select{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;box-shadow:0 2px 0 #9fb0bf;transition:transform .05s}
+button:hover:not(:disabled),.f:hover{border-color:#17557a}
+button:active:not(:disabled),.f:active,button.press{transform:translateY(2px);box-shadow:none;background:#cfe3f1;color:#17222d}
+button:disabled{opacity:.45;cursor:default;box-shadow:none}
+button:focus-visible{outline:3px solid #e08a00}
+#st.warn{background:#ffe2b8;border-radius:6px;padding:6px}
+#db{min-width:5em;font-variant-numeric:tabular-nums}
+#screen{position:relative;width:fit-content;max-width:100%;margin:0 auto}
+#screen video{margin:0;min-width:200px;cursor:pointer}
+#play{position:absolute;inset:0;margin:auto;width:110px;height:48px;opacity:.85;transition:opacity .8s}
+#play.fade{opacity:0}#screen:hover #play.fade,#play:focus-visible{opacity:.7}
+#tm{position:absolute;left:4px;bottom:2px;font-size:12px;background:#fffc;padding:0 4px;pointer-events:none}
+.tr{display:flex;gap:4px;margin-bottom:4px}.tr canvas{flex:1;min-width:0;margin:0}
+.vol{width:56px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.vol input{writing-mode:vertical-lr;direction:rtl;flex:1;min-height:0;min-width:0;width:28px}
+.vol button{padding:6px 0;width:100%;font-size:13px}.vol button.on{background:#d0342c;color:#fff}
+</style></head><body>
+<div class="r"><label class="f">Video<input type="file" id="fv" accept="video/*"></label>
+<label class="f">Audio (wav, opus, mp3)<input type="file" id="fa" accept="audio/*,.wav,.opus,.ogg,.mp3"></label></div>
+<div id="st">Choose both files.</div>
+<div id="screen"><video id="vid" muted playsinline></video><button id="play" class="m">▶ Play</button><span id="tm">0:00.0</span></div>
+<canvas id="ov"></canvas>
+<div class="tr"><canvas id="cv"></canvas><div class="vol"><input type="range" id="gv" min="0" max="1.5" step="0.01" value="0.5" aria-label="Phone volume"><button id="mv">Mute</button></div></div>
+<div class="tr"><canvas id="ce"></canvas><div class="vol"><input type="range" id="ga" min="0" max="1.5" step="0.01" value="1" aria-label="Mic volume"><button id="ma">Mute</button></div></div>
+<div class="r"><button id="zi">Zoom in</button><button id="zo">Zoom out</button><span>mouse: wheel to zoom, click to jump</span></div>
+<div class="r"><button id="s1" class="on">1. Align start</button><button id="s2">2. Fit end (optional)</button></div>
+<div class="r"><button id="auto">Auto align</button><button data-n="-10">−10 ms</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="10">+10 ms</button><button id="af">Auto fit end</button><button id="rs">Reset speed</button></div>
+<div class="r">Trim at red line:<button id="t1">Start here</button><button id="t2">End here</button><button id="t0">No trim</button></div>
+<div class="r">Saved file: mic audio only, at the Master level (re-encoded if not 0 dB). Phone and Mic sliders affect playback only. Mic wave: yellow above −6 dB, red at clipping.</div>
+<div class="r">Output audio:<select id="fmt" class="f"><option value="opus">Opus in MP4</option><option value="mp3">MP3 in MP4 (more compatible)</option><option value="wav">WAV (uncompressed) in MOV</option></select></div>
+<div class="r"><label>Master<input type="range" id="gm" min="0" max="2" step="0.01" value="1"></label><span id="db">0.0 dB</span><button id="g0">Reset to 0 dB</button></div>
+<div class="r"><button id="ex" class="m">Save video with new audio</button></div>
+<script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs"}}</script>
+<script type="module">
+import * as M from 'mediabunny';
+const $=id=>document.getElementById(id), R=4000, vid=$('vid');
+let cut1=0,cut2=Infinity,V=null,A=null,c=0,span=10,off=0,k=1,av=0,end=false,ac=null,gm=null,gv=null,ga=null,playing=false,token=0,nodes=[],ref=null,busy=false;
+const say=(t,warn)=>{$('st').textContent=t;$('st').classList.toggle('warn',!!warn)};
+document.addEventListener('touchstart',()=>{},{passive:true}); // чтобы :active работал на iOS
+function ready(){
+  document.querySelectorAll('button').forEach(b=>{if(b.id!=='zi'&&b.id!=='zo'&&b.id!=='play'&&b.id!=='mv'&&b.id!=='ma'&&!/^t/.test(b.id))b.disabled=!(V&&A);else b.disabled=!V});
+}
+const info=()=>say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`);
+
+async function load(file,isVideo){
+  const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
+  const at=await input.getPrimaryAudioTrack();
+  if(!at) throw Error('the file has no audio track');
+  if(!await at.canDecode()) throw Error('the browser cannot decode this audio');
+  const vt=isVideo?await input.getPrimaryVideoTrack():null;
+  if(isVideo&&!vt) throw Error('the file has no video');
+  const dur=await input.computeDuration();
+  const n=Math.ceil(dur*R)+R, lo=new Int16Array(n), hi=new Int16Array(n);
+  let peak=1,shown=0;
+  for await(const s of new M.AudioSampleSink(at).samples()){
+    const len=s.numberOfFrames, buf=new Float32Array(len);
+    for(let ch=0;ch<s.numberOfChannels;ch++){
+      s.copyTo(buf,{planeIndex:ch,format:'f32-planar'});
+      for(let i=0;i<len;i++){
+        const j=Math.floor((s.timestamp+i/s.sampleRate)*R); if(j<0||j>=n) continue;
+        const x=Math.max(-32767,Math.min(32767,buf[i]*32767))|0;
+        if(x<lo[j]) lo[j]=x; if(x>hi[j]) hi[j]=x; if(Math.abs(x)>peak) peak=Math.abs(x);
+      }
+    }
+    if(s.timestamp-shown>5){shown=s.timestamp;say(`Reading ${isVideo?'video':'audio'}: ${Math.round(100*shown/dur)}%`)}
+    s.close();
+  }
+  return {file,at,vt,dur,lo,hi,peak};
+}
+for(const [id,isV] of [['fv',true],['fa',false]]) $(id).onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    stop(); const t=await load(f,isV);
+    if(isV){V=t;vid.src=URL.createObjectURL(f);span=Math.min(t.dur,30);c=span/2}else A=t;
+    off=0;k=1;av=0;ready();marks();cut1=0;cut2=Infinity;setMode(false);info();
+  }catch(err){say('Could not open: '+err.message)}
+};
+
+function wave(cv,T,map,color,label,from,to){
+  const d=devicePixelRatio||1,w=cv.width=cv.clientWidth*d,h=cv.height=cv.clientHeight*d,g=cv.getContext('2d');
+  if(T){
+    const mic=T===A, G=mic?+$('gm').value:1; g.fillStyle=color; const s=mic?h/2/32767*G:h/2/T.peak;
+    for(let x=0;x<w;x++){
+      const a=Math.floor(map(from+(to-from)*x/w)*R), b=Math.max(a+1,Math.floor(map(from+(to-from)*(x+1)/w)*R));
+      if(b<0||a>=T.lo.length) continue;
+      let mn=0,mx=0; for(let i=Math.max(0,a);i<Math.min(b,T.lo.length);i++){if(T.lo[i]<mn)mn=T.lo[i];if(T.hi[i]>mx)mx=T.hi[i]}
+      if(mic){const q=Math.max(mx,-mn)*G;g.fillStyle=q>=32700?'#d0342c':q>=16422?'#e8b400':color}
+      g.fillRect(x,h/2-mx*s,1,Math.max(1,(mx-mn)*s));
+    }
+  }
+  g.fillStyle='#17222d';g.font=12*d+'px system-ui';g.fillText(label,6*d,14*d);
+  return [g,w,h,d];
+}
+function shade(g,w,h,from,to){
+  const X=t=>(t-from)/(to-from)*w; g.fillStyle='#4a556055';
+  if(cut1>0) g.fillRect(0,0,Math.max(0,X(cut1)),h);
+  if(cut2<V?.dur) g.fillRect(X(cut2),0,Math.max(0,w-X(cut2)),h);
+}
+function draw(){
+  const from=c-span/2,to=c+span/2;
+  for(const [cv,T,map,col,lab] of [[$('cv'),V,v=>v,'#5b6b7a','video audio (drag to scroll)'],[$('ce'),A,v=>off+k*v,'#1877a8',end?'mic (drag to fit end)':'mic (drag to shift)']]){
+    const [g,w,h,d]=wave(cv,T,map,col,lab,from,to);
+    shade(g,w,h,from,to);
+    g.fillStyle='#d0342c';g.fillRect(w/2,0,d,h);
+    if(end||k!==1){g.fillStyle='#e08a00';g.fillRect((av-from)/span*w,0,2*d,h)}
+  }
+  if(V){const [g,w,h]=wave($('ov'),V,v=>v,'#8a9aa9','',0,V.dur);shade(g,w,h,0,V.dur);g.fillStyle='#d0342c33';g.fillRect(from/V.dur*w,0,Math.max(3,span/V.dur*w),h)}
+}
+const clock=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
+let want=null;
+function seek(t){want=t;if(!vid.seeking&&Math.abs(vid.currentTime-t)>.03)vid.currentTime=t}
+vid.addEventListener('seeked',()=>{if(want!==null&&Math.abs(vid.currentTime-want)>.03)vid.currentTime=want;else want=null});
+function show(){draw();$('tm').textContent=V?clock(c)+' / '+clock(V.dur):''}
+function move(t){if(!V)return;c=Math.max(0,Math.min(V.dur,t));seek(c);show();info();if(playing)resync()}
+function zoom(f,at=c){if(!V)return;const old=span;span=Math.max(.1,Math.min(V.dur,span*f));if(!playing){c=Math.max(0,Math.min(V.dur,at+(c-at)*span/old));seek(c)}show();info()}
+$('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);
+// d: на сколько секунд сместить внешний звук под красной чертой
+function shift(d){
+  if(!V||!A)return;
+  if(!end){off+=d;av=c}
+  else{
+    if(c-av<10) return say('To fit the end, move at least 10 s right of the orange line.',true);
+    const aA=off+k*av, nk=(off+k*c+d-aA)/(c-av);
+    if(Math.abs(nk-1)>.01) return say('Mismatch over 1%: these are probably different sounds.');
+    k=nk;off=aA-k*av;
+  }
+  show();info();if(playing)resync();
+}
+function setMode(e){
+  end=e;$('s1').classList.toggle('on',!e);$('s2').classList.toggle('on',e);show();
+}
+$('s1').onclick=()=>{setMode(false);move(av);say('Step 1: drag the lower wave until the sounds match at the red line.')};
+$('s2').onclick=()=>{
+  if(!V||!A)return; if(V.dur-av<12) return say('Fit end needs at least 12 s of video after the alignment point. Align at an earlier spot first.',true);
+  setMode(true); move(Math.max(av+10,Math.min(V.dur,(A.dur-off)/k)-span/2-2));
+  say('Step 2: the start is locked (orange line). Drag the lower wave until the sounds match here, or press “Auto align”. No need to confirm.');
+};
+$('af').onclick=()=>{
+  if(!V||!A)return;
+  const last=Math.min(V.dur,(A.dur-off)/k), W=Math.min(30,(last-av)/2), v=last-W/2-1;
+  if(W<4||v-av<10) return say('Not enough shared audio after the alignment point to fit the end.',true);
+  setMode(true); c=v; seek(c); show(); $('auto').onclick();
+};
+$('rs').onclick=()=>{const a=off+k*av;k=1;off=a-av;setMode(false);info()};
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>shift(-b.dataset.n/1000));
+for(const cv of [$('cv'),$('ce')]){
+  const P=new Map(); let moved=0;
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,e.clientX);moved=0};
+  cv.onpointercancel=e=>P.delete(e.pointerId);
+  cv.onpointerup=e=>{if(P.size===1&&moved<4)move(c+(e.offsetX/cv.clientWidth-.5)*span);P.delete(e.pointerId)};
+  cv.onpointermove=e=>{
+    if(!P.has(e.pointerId)||!V)return;
+    const old=P.get(e.pointerId),x=e.clientX; moved+=Math.abs(x-old);
+    if(P.size===2){const o=[...P].find(p=>p[0]!==e.pointerId)[1];moved=99;zoom(Math.max(10,Math.abs(old-o))/Math.max(10,Math.abs(x-o)))}
+    else{const dt=(x-old)/cv.clientWidth*span;if(cv.id==='cv')move(c-dt);else shift(-k*dt)}
+    P.set(e.pointerId,x);
+  };
+  cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.002),c+(e.offsetX/cv.clientWidth-.5)*span)},{passive:false});
+}
+$('ov').onpointerdown=$('ov').onpointermove=e=>{if(V&&e.buttons)move(e.offsetX/$('ov').clientWidth*V.dur)};
+
+// без перекодирования видео можно начать только с ключевого кадра
+$('t1').onclick=async()=>{
+  if(!V)return; const sink=new M.EncodedPacketSink(V.vt), p=await sink.getKeyPacket(c)??await sink.getFirstPacket();
+  if(p.timestamp>=cut2-.5) return say('Start must be before end.');
+  cut1=Math.max(0,p.timestamp); show(); say(`Start: ${cut1.toFixed(2)} s (nearest keyframe before the line, ${Math.max(0,c-cut1).toFixed(2)} s earlier).`);
+};
+$('t2').onclick=()=>{if(!V)return;if(c<=cut1+.5)return say('End must be after start.');cut2=c;show();say(`End: ${c.toFixed(2)} s.`)};
+$('t0').onclick=()=>{cut1=0;cut2=Infinity;show();info()};
+
+function audioInit(){
+  if(ac)return; ac=new AudioContext(); gv=ac.createGain(); ga=ac.createGain();
+  gm=ac.createGain();
+  ac.createMediaElementSource(vid).connect(gv); gv.connect(gm); ga.connect(gm); gm.connect(ac.destination); vid.muted=false; volumes();
+}
+function volumes(){if(gv){gm.gain.value=+$('gm').value;gv.gain.value=muted.gv?0:+$('gv').value;ga.gain.value=muted.ga?0:+$('ga').value}}
+const muted={gv:false,ga:false};
+for(const [b,id] of [['mv','gv'],['ma','ga']]) $(b).onclick=()=>{muted[id]=!muted[id];$(b).classList.toggle('on',muted[id]);volumes()};
+$('gv').oninput=$('ga').oninput=volumes;
+$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
+vid.onclick=()=>$('play').onclick();
+// пробел: играть или пауза, где бы ни был фокус
+addEventListener('keydown',e=>{if(e.code!=='Space'||e.target.tagName==='SELECT')return;e.preventDefault();if(!e.repeat)$('play').onclick()});
+addEventListener('keyup',e=>{if(e.code==='Space'&&e.target.tagName!=='SELECT')e.preventDefault()});
+$('gm').oninput=()=>{volumes();$('db').textContent=(20*Math.log10(+$('gm').value)).toFixed(1)+' dB';show()};
+function silence(){token++;nodes.forEach(n=>n.stop());nodes=[];ref=null}
+// внешний звук подаётся кусками, привязанными к часам видео
+async function feed(){
+  silence(); const my=token; if(!A||vid.paused)return;
+  const t0=ac.currentTime+.15, a0=off+k*(vid.currentTime+.15); ref={t0,a0};
+  for await(const s of new M.AudioSampleSink(A.at).samples(Math.max(0,a0-.1))){
+    if(my!==token){s.close();return}
+    const n=ac.createBufferSource(); n.buffer=s.toAudioBuffer(); n.playbackRate.value=k; n.connect(ga);
+    const when=t0+(s.timestamp-a0)/k; s.close();
+    const late=ac.currentTime-when;
+    if(late<n.buffer.duration){n.start(Math.max(when,ac.currentTime),Math.max(0,late)*k);nodes.push(n);n.onended=()=>nodes=nodes.filter(x=>x!==n)}
+    while(my===token&&when-ac.currentTime>1.5) await new Promise(r=>setTimeout(r,200));
+  }
+}
+let timer=0;
+function resync(){silence();clearTimeout(timer);timer=setTimeout(()=>{if(playing&&!vid.seeking)feed();else if(playing)resync()},120)}
+function stop(){playing=false;silence();vid.pause();$('play').textContent='▶ Play';$('play').classList.remove('fade')}
+$('play').onclick=()=>{
+  if(playing)return stop(); if(!V)return;
+  audioInit(); ac.resume(); playing=true; $('play').textContent='Loading…';
+  if(c<cut1||c>=Math.min(cut2,V.dur)-.1)c=cut1; seek(c);
+  const was=c;
+  setTimeout(()=>{if(playing&&Math.abs(vid.currentTime-was)<.2) say(`Player stalled: video ${vid.readyState}/${vid.networkState}, seeking ${vid.seeking}, audio ${ac.state}, position ${vid.currentTime.toFixed(1)} of ${vid.duration}. Please send this line.`)},3000);
+  vid.play().then(()=>{
+    if(!playing)return; $('play').textContent='❚❚ Pause'; $('play').classList.add('fade'); want=null;
+    resync();
+    const tick=()=>{
+      if(!playing)return; if(vid.ended||vid.currentTime>=cut2)return stop();
+      if(!vid.seeking){c=vid.currentTime;show()}
+      if(ref&&!vid.seeking&&ac.currentTime>ref.t0+.5&&Math.abs(ref.a0+(ac.currentTime-ref.t0)*k-(off+k*vid.currentTime))>.08)feed();
+      requestAnimationFrame(tick);
+    };tick();
+  }).catch(e=>{if(e.name==='AbortError')return;stop();say('Cannot play: '+e.message)});
+};
+
+// признак для сравнения: скачки громкости с шагом 1 мс
+function onsets(T){
+  const n=Math.floor(T.hi.length/4), f=new Float32Array(n); let prev=0,sm=0;
+  for(let i=0;i<n;i++){let m=0;for(let j=4*i;j<4*i+4;j++)m=Math.max(m,T.hi[j],-T.lo[j]);sm+=(Math.sqrt(m/T.peak)-sm)*.3;f[i]=Math.max(0,sm-prev);prev=sm}
+  return f;
+}
+function fft(re,im,sign){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j|=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let L=2;L<=n;L*=2){const a=sign*2*Math.PI/L;
+    for(let j=0;j<L/2;j++){const wr=Math.cos(a*j),wi=Math.sin(a*j);
+      for(let i=j;i<n;i+=L){const q=i+L/2,x=re[q]*wr-im[q]*wi,y=re[q]*wi+im[q]*wr;re[q]=re[i]-x;im[q]=im[i]-y;re[i]+=x;im[i]+=y}}}
+}
+// нормированная корреляция: лучший лаг для куска t около p, ±R мс
+function near(t,e,p,R){
+  let best=0,lag=null,tt=0; for(const x of t) tt+=x*x;
+  for(let L=p-R;L<=p+R;L++){let q=0,ee=0;for(let i=0;i<t.length;i++){const y=e[L+i]||0;q+=t[i]*y;ee+=y*y}
+    const r=ee?q/Math.sqrt(tt*ee):0; if(r>best){best=r;lag=L}}
+  return best<.15?null:lag;
+}
+// уточнение по 6 с вокруг v (с): на коротком окне расхождение темпа не смазывает пик
+function refine(all,e,v,off0){
+  const from=Math.max(0,Math.floor(v*1000)-3000), p=Math.round(from+off0*1000), L=near(all.slice(from,from+6000),e,p,60);
+  return L===null?off0:(L-from)/1000;
+}
+$('auto').onclick=()=>{
+  if(!V||!A)return; stop(); say('Searching…'); $('auto').classList.add('press'); setTimeout(()=>$('auto').classList.remove('press'),400);
+  setTimeout(()=>{
+    const e=onsets(A), all=onsets(V);
+    if(end){
+      // грубо: 30 с вокруг черты, ±3 с от ожидаемого места
+      const from=Math.max(0,Math.floor((c-15)*1000)), t=all.slice(from,from+30000), p=Math.round((off+k*from/1000)*1000);
+      const lag=near(t,e,p,3000);
+      if(lag===null) return say('Not found: align manually.',true);
+      const v=c, coarse=off+k*v+(lag-p)/1000-v, aA=off+k*av, nk=(v+refine(all,e,v,coarse)-aA)/(v-av);
+      if(v-av<10||Math.abs(nk-1)>.01) return say('Failed: move further from the start or align manually.',true);
+      k=nk;off=aA-k*av;show();info();
+    }else{
+      const t=all.slice(0,30000);
+      let N=1;while(N<t.length+e.length)N*=2;
+      const a=new Float64Array(N),ai=new Float64Array(N),b=new Float64Array(N),bi=new Float64Array(N);
+      a.set(e);b.set(t);fft(a,ai,-1);fft(b,bi,-1);
+      for(let i=0;i<N;i++){const x=a[i]*b[i]+ai[i]*bi[i],y=ai[i]*b[i]-a[i]*bi[i];a[i]=x;ai[i]=y}
+      fft(a,ai,1);
+      let best=-1,lag=0;
+      for(let L=-Math.floor(t.length/2);L<e.length-t.length/2;L++){const v=a[(L+N)%N];if(v>best){best=v;lag=L}}
+      k=1;av=c<V.dur/2?c:Math.min(30,V.dur/2);off=refine(all,e,av,lag/1000);show();info();
+    }
+    say($('st').textContent+' Check by ear.');
+  },50);
+};
+
+// Пакеты копируются без перекодирования, меняются только временные метки
+$('ex').onclick=async()=>{
+  if(!V||!A||busy)return; stop(); busy=true; $('ex').disabled=true; say('Saving…');
+  try{
+    const pcm=A.at.codec??await A.at.getCodec(), fmt=$('fmt').value, srcPcm=String(pcm).startsWith('pcm');
+    // формат совпадает с исходным: копируем, иначе кодируем
+    const gain=+$('gm').value, isPcm=gain!==1||!(fmt==='wav'?srcPcm:pcm===fmt), codec=fmt==='wav'?(srcPcm?'pcm-s24':'pcm-s16'):fmt;
+    const vcodec=await V.vt.getCodec(), format=fmt==='wav'?new M.MovOutputFormat():new M.Mp4OutputFormat();
+    const out=new M.Output({format,target:new M.BufferTarget()});
+    const vs=new M.EncodedVideoPacketSource(vcodec), as=isPcm?new M.AudioSampleSource({codec,bitrate:320000}):new M.EncodedAudioPacketSource(await A.at.getCodec());
+    if(isPcm&&fmt==='mp3'&&!await M.canEncodeAudio('mp3')){const x=await import('https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@1.66.7/dist/bundles/mediabunny-mp3-encoder.min.mjs');x.registerMp3Encoder()}
+    if(isPcm&&fmt==='opus'&&!await M.canEncodeAudio('opus',{bitrate:320000})) throw Error('this browser cannot encode Opus, choose MP3');
+    out.addVideoTrack(vs,{rotation:await V.vt.getRotation()}); out.addAudioTrack(as); await out.start();
+    async function* encoded(){
+      for await(const s of new M.AudioSampleSink(A.at).samples(Math.max(0,o),end)){
+        const sr=s.sampleRate, skip=Math.max(0,Math.round((o-s.timestamp)*sr));
+        const len=Math.min(s.numberOfFrames,Math.round((end-s.timestamp)*sr))-skip;
+        if(len>0){
+          const data=new Float32Array(len*s.numberOfChannels);
+          for(let ch=0;ch<s.numberOfChannels;ch++) s.copyTo(data.subarray(ch*len,(ch+1)*len),{planeIndex:ch,format:'f32-planar',frameOffset:skip,frameCount:len});
+          if(gain!==1) for(let i=0;i<data.length;i++) data[i]=Math.max(-1,Math.min(1,data[i]*gain));
+          const timestamp=Math.max(0,s.timestamp+skip/sr-o);
+          yield {timestamp:timestamp+base, add:async()=>{const x=new M.AudioSample({data,format:'f32-planar',numberOfChannels:s.numberOfChannels,sampleRate:sr,timestamp});await as.add(x);x.close()}};
+        }
+        s.close();
+      }
+    }
+    const vSink=new M.EncodedPacketSink(V.vt), aSink=new M.EncodedPacketSink(A.at);
+    const first=await V.vt.getFirstTimestamp(), from=cut1, o=off+k*from, stopAt=Math.min(cut2,V.dur), end=off+k*stopAt;
+    let ap=(o>0?await aSink.getPacket(o):null)??await aSink.getFirstPacket();
+    const pcmIt=isPcm?encoded():null;
+    const base=o>0&&!isPcm?ap.timestamp:o;
+    if(isPcm) ap=(await pcmIt.next()).value??null;
+    let vMeta={decoderConfig:await V.vt.getDecoderConfig()}, aMeta={decoderConfig:await A.at.getDecoderConfig()};
+    let vp=(from>0?await vSink.getKeyPacket(from+.001):null)??await vSink.getFirstPacket(), n=0;
+    const vTime=p=>p.timestamp<=Math.max(first,from)?0:Math.max(0,k*(p.timestamp-from)+o-base);
+    while(vp||ap){
+      if(vp&&(!ap||vTime(vp)<=ap.timestamp-base)){
+        await vs.add(vp.clone({timestamp:vTime(vp),duration:vp.duration*k}),vMeta); vMeta=undefined;
+        vp=await vSink.getNextPacket(vp); if(vp&&vp.timestamp>=stopAt) vp=null;
+      }else{
+        if(isPcm){await ap.add();ap=(await pcmIt.next()).value??null}
+        else{
+          await as.add(ap.clone({timestamp:Math.max(0,ap.timestamp-base)}),aMeta); aMeta=undefined;
+          ap=await aSink.getNextPacket(ap); if(ap&&ap.timestamp>=end) ap=null;
+        }
+      }
+      if(++n%300===0) say(`Saving: ${n} chunks…`);
+    }
+    await out.finalize();
+    const a=document.createElement('a'), name=V.file.name.replace(/\.\w+$/,'')+'_sync'+(fmt==='wav'?'.mov':'.mp4');
+    a.href=URL.createObjectURL(new Blob([out.target.buffer])); a.download=name; a.textContent='Download '+name; a.click();
+    $('st').replaceChildren(a);
+  }catch(err){say('Could not save: '+err.message)}
+  busy=false; $('ex').disabled=false;
+};
+function marks(){$('t1').classList.toggle('on',cut1>0);$('t2').classList.toggle('on',!!V&&cut2<V.dur)}
+for(const id of ['t1','t2','t0']) $(id).addEventListener('click',()=>setTimeout(marks,150));
+addEventListener('resize',show); show(); ready();
+</script></body></html>
