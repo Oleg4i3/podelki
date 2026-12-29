@@ -9,7 +9,8 @@ canvas{display:block;width:100%;background:#fff;border:1px solid #c5d0da;touch-a
 #ov{height:48px}#cv,#ce{height:26vh;min-height:130px}
 .r{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
 button,.f{padding:10px 12px;border:1px solid #9fb0bf;border-radius:6px;background:#fff;color:inherit;font:inherit}
-button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}#st{min-height:2.6em}input[type=range]{flex:1;min-width:120px}.r label:not(.f){display:flex;gap:6px;flex:1;min-width:240px;align-items:center}.f{white-space:nowrap}
+button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}#st{min-height:2.6em;position:sticky;top:0;z-index:5;background:#f7f9fb;padding:4px 6px;margin:0;border-bottom:1px solid #c5d0da;max-height:35vh;overflow:auto}
+@media(orientation:landscape) and (max-height:600px){#st{font-size:13px}}input[type=range]{flex:1;min-width:120px}.r label:not(.f){display:flex;gap:6px;flex:1;min-width:240px;align-items:center}.f{white-space:nowrap}
 button,.f,select{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;box-shadow:0 2px 0 #9fb0bf;transition:transform .05s}
 button:hover:not(:disabled),.f:hover{border-color:#17557a}
 button:active:not(:disabled),.f:active,button.press{transform:translateY(2px);box-shadow:none;background:#cfe3f1;color:#17222d}
@@ -50,21 +51,28 @@ let cut1=0,cut2=Infinity,V=null,A=null,c=0,span=10,off=0,k=1,av=0,end=false,ac=n
 const say=(t,warn)=>{$('st').textContent=t;$('st').classList.toggle('warn',!!warn)};
 document.addEventListener('touchstart',()=>{},{passive:true}); // чтобы :active работал на iOS
 function ready(){
-  document.querySelectorAll('button').forEach(b=>{if(b.id!=='zi'&&b.id!=='zo'&&b.id!=='play'&&b.id!=='mv'&&b.id!=='ma'&&!/^t/.test(b.id))b.disabled=!(V&&A);else b.disabled=!V});
+  document.querySelectorAll('button').forEach(b=>{if(b.id!=='zi'&&b.id!=='zo'&&b.id!=='play'&&b.id!=='mv'&&b.id!=='ma'&&!/^t/.test(b.id))b.disabled=!(V&&A);else b.disabled=!V;
+    if((b.id==='auto'||b.id==='af')&&V&&!V.at) b.disabled=true});
 }
-const info=()=>say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`);
+const info=()=>say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`+(V&&!V.at?` ${V.note} Auto align is off: drag the lower wave to place your audio.`:''),!!(V&&!V.at));
 
 async function load(file,isVideo){
   const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
-  const at=await input.getPrimaryAudioTrack();
-  if(!at) throw Error('the file has no audio track');
-  if(!await at.canDecode()) throw Error('the browser cannot decode this audio');
   const vt=isVideo?await input.getPrimaryVideoTrack():null;
   if(isVideo&&!vt) throw Error('the file has no video');
+  let at=await input.getPrimaryAudioTrack(), note='';
+  if(at&&!await at.canDecode()){ if(!isVideo) throw Error('the browser cannot decode this audio'); at=null; note='The browser cannot decode the video’s audio.'; }
+  if(!at&&!isVideo) throw Error('the file has no audio track');
+  if(!at&&!note) note='The video has no audio track.';
   const dur=await input.computeDuration();
+  if(isVideo){
+    // у обрезанного файла заголовок обещает больше, чем реально читается
+    const md=await input.getDurationFromMetadata();
+    if(!(dur>0)||(md&&md-dur>Math.max(1,md*.02))) throw Error('the video is damaged or cut off (incomplete copy or download?)');
+  }
   const n=Math.ceil(dur*R)+R, lo=new Int16Array(n), hi=new Int16Array(n);
   let peak=1,shown=0;
-  for await(const s of new M.AudioSampleSink(at).samples()){
+  if(at) for await(const s of new M.AudioSampleSink(at).samples()){
     const len=s.numberOfFrames, buf=new Float32Array(len);
     for(let ch=0;ch<s.numberOfChannels;ch++){
       s.copyTo(buf,{planeIndex:ch,format:'f32-planar'});
@@ -77,7 +85,7 @@ async function load(file,isVideo){
     if(s.timestamp-shown>5){shown=s.timestamp;say(`Reading ${isVideo?'video':'audio'}: ${Math.round(100*shown/dur)}%`)}
     s.close();
   }
-  return {file,at,vt,dur,lo,hi,peak};
+  return {file,at,vt,dur,lo,hi,peak,note};
 }
 for(const [id,isV] of [['fv',true],['fa',false]]) $(id).onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -85,7 +93,7 @@ for(const [id,isV] of [['fv',true],['fa',false]]) $(id).onchange=async e=>{
     stop(); const t=await load(f,isV);
     if(isV){V=t;vid.src=URL.createObjectURL(f);span=Math.min(t.dur,30);c=span/2}else A=t;
     off=0;k=1;av=0;ready();marks();cut1=0;cut2=Infinity;setMode(false);info();
-  }catch(err){say('Could not open: '+err.message)}
+  }catch(err){say(`Could not open ${f.name}: ${err.message}`,true)}
 };
 
 function wave(cv,T,map,color,label,from,to){
@@ -110,7 +118,7 @@ function shade(g,w,h,from,to){
 }
 function draw(){
   const from=c-span/2,to=c+span/2;
-  for(const [cv,T,map,col,lab] of [[$('cv'),V,v=>v,'#5b6b7a','video audio (drag to scroll)'],[$('ce'),A,v=>off+k*v,'#1877a8',end?'mic (drag to fit end)':'mic (drag to shift)']]){
+  for(const [cv,T,map,col,lab] of [[$('cv'),V,v=>v,'#5b6b7a',V&&!V.at?'no video audio (drag to scroll)':'video audio (drag to scroll)'],[$('ce'),A,v=>off+k*v,'#1877a8',end?'mic (drag to fit end)':'mic (drag to shift)']]){
     const [g,w,h,d]=wave(cv,T,map,col,lab,from,to);
     shade(g,w,h,from,to);
     g.fillStyle='#d0342c';g.fillRect(w/2,0,d,h);
@@ -141,11 +149,11 @@ function shift(d){
 function setMode(e){
   end=e;$('s1').classList.toggle('on',!e);$('s2').classList.toggle('on',e);show();
 }
-$('s1').onclick=()=>{setMode(false);move(av);say('Step 1: drag the lower wave until the sounds match at the red line.')};
+$('s1').onclick=()=>{setMode(false);move(av);say(V&&!V.at?'Step 1: drag the lower wave to place your audio.':'Step 1: drag the lower wave until the sounds match at the red line.')};
 $('s2').onclick=()=>{
   if(!V||!A)return; if(V.dur-av<12) return say('Fit end needs at least 12 s of video after the alignment point. Align at an earlier spot first.',true);
   setMode(true); move(Math.max(av+10,Math.min(V.dur,(A.dur-off)/k)-span/2-2));
-  say('Step 2: the start is locked (orange line). Drag the lower wave until the sounds match here, or press “Auto align”. No need to confirm.');
+  say('Step 2: the start is locked (orange line). Drag the lower wave until the sounds match here, or press “Auto align”. No need to confirm.'.replace(V.at?'':', or press “Auto align”',''));
 };
 $('af').onclick=()=>{
   if(!V||!A)return;
@@ -177,7 +185,27 @@ $('t1').onclick=async()=>{
   if(p.timestamp>=cut2-.5) return say('Start must be before end.');
   cut1=Math.max(0,p.timestamp); show(); say(`Start: ${cut1.toFixed(2)} s (nearest keyframe before the line, ${Math.max(0,c-cut1).toFixed(2)} s earlier).`);
 };
-$('t2').onclick=()=>{if(!V)return;if(c<=cut1+.5)return say('End must be after start.');cut2=c;show();say(`End: ${c.toFixed(2)} s.`)};
+// с B-кадрами пакеты идут не в порядке показа: берём префикс потока, в котором нет дыр по времени
+async function endOf(t){
+  const sink=new M.EncodedPacketSink(V.vt), o={metadataOnly:true}, L=[];
+  for(let p=await sink.getKeyPacket(Math.max(0,t-1),o)??await sink.getFirstPacket(o);p&&p.timestamp<t+2;p=await sink.getNextPacket(p,o)) L.push(p);
+  // ключевой кадр мог быть открытым GOP: кадры перед ним по времени идут после него в потоке
+  let last=0,max=-Infinity,limit=t-1e-4;
+  for(;;){
+    let n=last; L.forEach((p,i)=>{if(i>n&&p.timestamp<limit)n=i});
+    if(n===last&&max>-Infinity)break;
+    last=n; max=-Infinity; let end=0;
+    for(let i=0;i<=last;i++){max=Math.max(max,L[i].timestamp);end=Math.max(end,L[i].timestamp+L[i].duration)}
+    limit=max+1e-4; L.end=end;
+  }
+  return {seq:L[last].sequenceNumber,time:L.end};
+}
+$('t2').onclick=async()=>{
+  if(!V)return; const t=c; if(t<=cut1+.5)return say('End must be after start.');
+  cut2=(await endOf(t)).time; show();
+  const d=Math.round((cut2-t)*1000);
+  say(`End: ${cut2.toFixed(2)} s`+(d>1?` (${d} ms after the line: nearest point where video can be cut without re-encoding).`:'.'));
+};
 $('t0').onclick=()=>{cut1=0;cut2=Infinity;show();info()};
 
 function audioInit(){
@@ -243,11 +271,15 @@ function fft(re,im,sign){
     for(let j=0;j<L/2;j++){const wr=Math.cos(a*j),wi=Math.sin(a*j);
       for(let i=j;i<n;i+=L){const q=i+L/2,x=re[q]*wr-im[q]*wi,y=re[q]*wi+im[q]*wr;re[q]=re[i]-x;im[q]=im[i]-y;re[i]+=x;im[i]+=y}}}
 }
+// во сколько раз главный пик выше следующего (дальше 100 мс от него)
+function ratio(a,i0,best){let s=0;for(let i=0;i<a.length;i++)if(Math.abs(i-i0)>100&&a[i]>s)s=a[i];return best>1e-9?best/(s||1e-12):0}
+const SURE=1.3;
 // нормированная корреляция: лучший лаг для куска t около p, ±R мс
 function near(t,e,p,R){
-  let best=0,lag=null,tt=0; for(const x of t) tt+=x*x;
+  let best=0,lag=null,tt=0; const all=[]; for(const x of t) tt+=x*x;
   for(let L=p-R;L<=p+R;L++){let q=0,ee=0;for(let i=0;i<t.length;i++){const y=e[L+i]||0;q+=t[i]*y;ee+=y*y}
-    const r=ee?q/Math.sqrt(tt*ee):0; if(r>best){best=r;lag=L}}
+    const r=ee?q/Math.sqrt(tt*ee):0; all.push(r); if(r>best){best=r;lag=L}}
+  near.ratio=ratio(all,lag-(p-R),best);
   return best<.15?null:lag;
 }
 // уточнение по 6 с вокруг v (с): на коротком окне расхождение темпа не смазывает пик
@@ -263,9 +295,9 @@ $('auto').onclick=()=>{
       // грубо: 30 с вокруг черты, ±3 с от ожидаемого места
       const from=Math.max(0,Math.floor((c-15)*1000)), t=all.slice(from,from+30000), p=Math.round((off+k*from/1000)*1000);
       const lag=near(t,e,p,3000);
-      if(lag===null) return say('Not found: align manually.',true);
+      if(lag===null||near.ratio<SURE) return say('Auto align FAILED: no reliable match here. Nothing was changed; align manually.',true);
       const v=c, coarse=off+k*v+(lag-p)/1000-v, aA=off+k*av, nk=(v+refine(all,e,v,coarse)-aA)/(v-av);
-      if(v-av<10||Math.abs(nk-1)>.01) return say('Failed: move further from the start or align manually.',true);
+      if(v-av<10||Math.abs(nk-1)>.01) return say('Auto align FAILED. Nothing was changed; move further from the start or align manually.',true);
       k=nk;off=aA-k*av;show();info();
     }else{
       const t=all.slice(0,30000);
@@ -275,7 +307,9 @@ $('auto').onclick=()=>{
       for(let i=0;i<N;i++){const x=a[i]*b[i]+ai[i]*bi[i],y=ai[i]*b[i]-a[i]*bi[i];a[i]=x;ai[i]=y}
       fft(a,ai,1);
       let best=-1,lag=0;
-      for(let L=-Math.floor(t.length/2);L<e.length-t.length/2;L++){const v=a[(L+N)%N];if(v>best){best=v;lag=L}}
+      const cc=[],L0=-Math.floor(t.length/2);
+      for(let L=L0;L<e.length-t.length/2;L++){const v=a[(L+N)%N];cc.push(v);if(v>best){best=v;lag=L}}
+      if(!t.some(x=>x>0)||ratio(cc,lag-L0,best)<SURE) return say('Auto align FAILED: no reliable match (different recordings, a repetitive beat, or too much noise). Nothing was changed; align manually.',true);
       k=1;av=c<V.dur/2?c:Math.min(30,V.dur/2);off=refine(all,e,av,lag/1000);show();info();
     }
     say($('st').textContent+' Check by ear.');
@@ -310,7 +344,7 @@ $('ex').onclick=async()=>{
       }
     }
     const vSink=new M.EncodedPacketSink(V.vt), aSink=new M.EncodedPacketSink(A.at);
-    const first=await V.vt.getFirstTimestamp(), from=cut1, o=off+k*from, stopAt=Math.min(cut2,V.dur), end=off+k*stopAt;
+    const first=await V.vt.getFirstTimestamp(), from=cut1, o=off+k*from, cut=cut2<V.dur?await endOf(cut2):null, stopAt=cut?cut.time:V.dur, end=off+k*stopAt;
     let ap=(o>0?await aSink.getPacket(o):null)??await aSink.getFirstPacket();
     const pcmIt=isPcm?encoded():null;
     const base=o>0&&!isPcm?ap.timestamp:o;
@@ -321,7 +355,9 @@ $('ex').onclick=async()=>{
     while(vp||ap){
       if(vp&&(!ap||vTime(vp)<=ap.timestamp-base)){
         await vs.add(vp.clone({timestamp:vTime(vp),duration:vp.duration*k}),vMeta); vMeta=undefined;
-        vp=await vSink.getNextPacket(vp); if(vp&&vp.timestamp>=stopAt) vp=null;
+        vp=await vSink.getNextPacket(vp); // open GOP: после ключевого в потоке идут кадры, которые по времени раньше него и ссылаются на отрезанную группу
+      while(vp&&vp.timestamp<from-1e-4) vp=await vSink.getNextPacket(vp);
+      if(vp&&cut&&vp.sequenceNumber>cut.seq) vp=null;
       }else{
         if(isPcm){await ap.add();ap=(await pcmIt.next()).value??null}
         else{
