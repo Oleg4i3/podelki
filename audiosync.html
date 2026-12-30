@@ -1933,7 +1933,8 @@ function stretchWorker(RB) {
         const len = Math.min(B, N - i), last = i + len >= N ? 1 : 0;
         ch.forEach((d, j) => R.memWrite(buf[j], d.subarray(i, i + len)));
         if (pass) { R.rubberband_process(st, arr, len, last); pull(); } else R.rubberband_study(st, arr, len, last);
-        const f = (i + len) / N, q = Math.floor(options & 536870912 ? (pass ? 100 * f : 0) : 50 * (pass + f)); // R3: the study pass is near-instant if (q !== done) postMessage({ q: (done = q) });
+        const f = (i + len) / N, q = Math.floor(options & 536870912 ? (pass ? 100 * f : 0) : 50 * (pass + f)); // R3: the study pass is near-instant
+        if (q !== done) postMessage({ q: (done = q) });
       }
       pull();
       postMessage({ res }, res.map((x) => x.buffer));
