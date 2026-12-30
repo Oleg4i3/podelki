@@ -1529,6 +1529,7 @@ function goTo(t){
   if(cur!==x){cur=x;vid.src=x.url}
   vid.currentTime=l; if(changed)strip(); show();
 }
+const viewFrom=()=>Math.max(0,Math.min(c-span/2,total()-span));
 function draw(cv,from,to,ruler){
   const d=Math.min(devicePixelRatio||1,2), w=Math.max(1,Math.round(cv.clientWidth*d)), h=Math.max(1,Math.round(cv.clientHeight*d));
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -1558,8 +1559,8 @@ function draw(cv,from,to,ruler){
   }
   if(ruler){g.fillStyle='#57534e';g.font=`${10*d}px monospace`;
     for(const k of ticksFor(from,to,Math.max(3,Math.floor(w/(d*110))))){g.fillRect(X(k.time),rh-(k.major?6:3)*d,d,(k.major?6:3)*d);if(k.label)g.fillText(k.label,X(k.time)+4*d,12*d)}}
-  else{g.strokeStyle='#ea580c';g.lineWidth=d;const z=c-span/2;g.strokeRect(z/to*w,d,span/to*w,h-2*d)}
-  g.fillStyle='#16a34a';g.fillRect((ruler?Math.round(w/2):X(c))-d,0,2.5*d,h);
+  else{g.strokeStyle='#ea580c';g.lineWidth=d;const z=viewFrom();g.strokeRect(z/to*w,d,span/to*w,h-2*d)}
+  g.fillStyle='#16a34a';g.fillRect(Math.max(0,Math.min(w-2.5*d,(ruler?Math.floor((c-from)/dt+1e-6):X(c))-d)),0,2.5*d,h);
 }
 function clipVol(){
   const x=C[sel], v=x?x.vol:1; $('cvl').value=v>0?20*Math.log10(v):-40; $('cvl').disabled=!x||!x.at; $('c0').disabled=v===1;
@@ -1569,16 +1570,19 @@ $('cvl').oninput=()=>{const x=C[sel];if(!x)return;const db=+$('cvl').value;x.vol
 $('c0').onclick=()=>{$('cvl').value=0;$('cvl').oninput()};
 function show(){
   clipVol();
-  draw($('cv'),c-span/2,c+span/2,true); draw($('ov'),0,total()||1,false);
+  draw($('cv'),viewFrom(),viewFrom()+span,true); draw($('ov'),0,total()||1,false);
   $('vidClock').textContent=`${clock(c)} / ${clock(total())}`;
 }
 function move(t){if(!C.length)return;const was=playing;if(was)stop();goTo(t);if(was)play()}
-function zoom(f){if(!C.length)return;span=Math.max(.5,Math.min(total()*2,span*f));show();readouts()}
-$('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);$('zf').onclick=()=>{span=total();goTo(total()/2)};
+function zoom(f){if(!C.length)return;span=Math.max(.5,Math.min(total(),span*f));show();readouts()}
+$('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);$('zf').onclick=()=>{span=total();show();readouts()};
 let dragX=null,moved=0;
 $('cv').onpointerdown=e=>{$('cv').setPointerCapture(e.pointerId);dragX=e.clientX;moved=0};
-$('cv').onpointermove=e=>{if(dragX===null)return;const dx=e.clientX-dragX;dragX=e.clientX;moved+=Math.abs(dx);if(moved>3)move(c-dx/$('cv').clientWidth*span)};
-$('cv').onpointerup=e=>{if(dragX!==null&&moved<4){const r=$('cv').getBoundingClientRect();move(c+((e.clientX-r.left)/r.width-.5)*span)}dragX=null};
+const timeAt=e=>{const r=$('cv').getBoundingClientRect();return viewFrom()+(e.clientX-r.left)/r.width*span};
+$('cv').onpointermove=e=>{if(dragX===null)return;const dx=e.clientX-dragX;dragX=e.clientX;moved+=Math.abs(dx);if(moved<=3)return;
+  // drag pans the wave; when the whole sequence is visible there is nothing to pan, so it scrubs
+  move(span<total()-.001?viewFrom()+span/2-dx/$('cv').clientWidth*span:timeAt(e))};
+$('cv').onpointerup=e=>{if(dragX!==null&&moved<4)move(timeAt(e));dragX=null};
 $('cv').addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.002))},{passive:false});
 $('ov').onpointerdown=$('ov').onpointermove=e=>{if(e.buttons){const r=$('ov').getBoundingClientRect();move((e.clientX-r.left)/r.width*total())}};
 
