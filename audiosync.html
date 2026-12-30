@@ -1,496 +1,2345 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Your audio on video</title>
+<title>SyncDeck — Audio on Video Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;padding:8px;background:#f7f9fb;color:#17222d;font:15px system-ui,sans-serif}
-video{display:block;height:150px;max-width:100%;margin:4px auto;background:#dde4ea}
-canvas{display:block;width:100%;background:#fff;border:1px solid #c5d0da;touch-action:none;margin-bottom:4px}
-#ov{height:48px}#cv,#ce{height:26vh;min-height:130px}
-.r{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
-button,.f{padding:10px 12px;border:1px solid #9fb0bf;border-radius:6px;background:#fff;color:inherit;font:inherit}
-button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}[inert]{opacity:.5}
-#st progress{display:block;width:100%;height:10px}
-#st{min-height:2.6em;position:sticky;top:0;z-index:5;background:#f7f9fb;padding:4px 6px;margin:0;border-bottom:1px solid #c5d0da;max-height:35vh;overflow:auto}
-@media(orientation:landscape) and (max-height:600px){#st{font-size:13px}}input[type=range]{flex:1;min-width:120px}.r label:not(.f){display:flex;gap:6px;flex:1;min-width:240px;align-items:center}.f{white-space:nowrap}
-button,.f,select{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;box-shadow:0 2px 0 #9fb0bf;transition:transform .05s}
-button:hover:not(:disabled),.f:hover{border-color:#17557a}
-button:active:not(:disabled),.f:active,button.press{transform:translateY(2px);box-shadow:none;background:#cfe3f1;color:#17222d}
-button:disabled{opacity:.45;cursor:default;box-shadow:none}
-button:focus-visible{outline:3px solid #e08a00}
-#st.warn{background:#ffe2b8;border-radius:6px;padding:6px}
-#db{min-width:5em;font-variant-numeric:tabular-nums}
-#screen{position:relative;width:fit-content;max-width:100%;margin:0 auto}
-#screen video{margin:0;min-width:200px;cursor:pointer}
-#play{position:absolute;inset:0;margin:auto;width:110px;height:48px;opacity:.85;transition:opacity .8s}
-#play.fade{opacity:0}#screen:hover #play.fade,#play:focus-visible{opacity:.7}
-#tm{position:absolute;left:4px;bottom:2px;font-size:12px;background:#fffc;padding:0 4px;pointer-events:none}
-.tr{display:flex;gap:4px;margin-bottom:4px}.tr canvas{flex:1;min-width:0;margin:0}
-.vol{width:56px;display:flex;flex-direction:column;align-items:center;gap:4px}
-.vol input{writing-mode:vertical-lr;direction:rtl;flex:1;min-height:0;min-width:0;width:28px}
-.vol button{padding:6px 0;width:100%;font-size:13px}.vol button.on{background:#d0342c;color:#fff}
-</style></head><body>
-<div class="r"><label class="f">Video<input type="file" id="fv" accept="video/*"></label>
-<label class="f">Audio (wav, opus, mp3)<input type="file" id="fa" accept="audio/*,.wav,.opus,.ogg,.mp3"></label></div>
-<div id="st">Choose both files.</div>
-<div id="screen"><video id="vid" muted playsinline></video><button id="play" class="m">▶ Play</button><span id="tm">0:00.0</span></div>
-<canvas id="ov"></canvas>
-<div class="tr"><canvas id="cv"></canvas><div class="vol"><input type="range" id="gv" min="0" max="1.5" step="0.01" value="0.5" aria-label="Phone volume"><button id="mv">Mute</button></div></div>
-<div class="tr"><canvas id="ce"></canvas><div class="vol"><input type="range" id="ga" min="0" max="1.5" step="0.01" value="1" aria-label="Mic volume"><button id="ma">Mute</button></div></div>
-<div class="r"><button id="zi">Zoom in</button><button id="zo">Zoom out</button><span>mouse: wheel to zoom, click to jump</span></div>
-<div class="r"><button id="s1" class="on">1. Align start</button><button id="s2">2. Fit end (optional)</button></div>
-<div class="r"><button id="auto">Auto align</button><button data-n="-10">−10 ms</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="10">+10 ms</button><button id="af">Auto fit end</button><button id="rs">Reset speed</button></div>
-<div class="r">Trim at red line:<button id="t1">Start here</button><button id="t2">End here</button><button id="t0">No trim</button></div>
-<div class="r">Saved file: mic audio only, at the Master level (re-encoded if not 0 dB). Phone and Mic sliders affect playback only. Mic wave: yellow above −6 dB, red at clipping.</div>
-<div class="r"><label>Speed<input type="range" id="spd" min="0.7" max="1.5" step="0.01" value="1"></label><span id="spv">×1.00</span><button id="sp1">×1</button></div>
-<div class="r">Stretch engine:<select id="eng" class="f"><option value="3">R3 (finer): strings, voice</option><option value="2">R2 (faster): piano, sharp attacks</option></select><button id="pv">Listen to result</button><label><input type="number" id="pvs" value="10" min="1" step="1" inputmode="numeric" style="width:4.5em"> s</label></div>
-<div class="r" id="r2o">R2 settings: <label>Attacks <select id="r2t"><option value="0">crisp (default)</option><option value="256">mixed</option><option value="512">smooth</option></select></label>
-<label>Detector <select id="r2d"><option value="0">compound (default)</option><option value="1024">percussive</option><option value="2048">soft</option></select></label>
-<label>Window <select id="r2w"><option value="0">standard</option><option value="2097152">long</option><option value="1048576">short</option></select></label>
-<label><input type="checkbox" id="r2p"> no phase lamination</label></div>
-<div class="r">Output audio:<select id="fmt" class="f"><option value="opus">Opus in MP4</option><option value="mp3">MP3 in MP4 (more compatible)</option><option value="wav">WAV (uncompressed) in MOV</option></select></div>
-<div class="r"><label>Master<input type="range" id="gm" min="0" max="2" step="0.01" value="1"></label><span id="db">0.0 dB</span><button id="g0">Reset to 0 dB</button></div>
-<div class="r"><button id="ex" class="m">Save video with new audio</button></div>
+  :root {
+    --bg: #f5f5f4;
+    --surface: #ffffff;
+    --well: #fafaf9;
+    --border: #e7e5e4;
+    --border-strong: #d6d3d1;
+    --ink: #1c1917;
+    --muted: #57534e;
+    --subtle: #78716c;
+    --accent: #ea580c;
+    --accent-hover: #c2410c;
+    --accent-soft: #fff7ed;
+    --accent-ring: rgba(234, 88, 12, 0.35);
+    --playhead: #dc2626;
+    --anchor: #1e293b;
+    --sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.45 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, select, input, label {
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  [hidden] { display: none !important; }
+  .mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Primary Button */
+  .btn-primary {
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 150ms ease;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:disabled {
+    background: #e7e5e4;
+    color: #78716c;
+    opacity: 1;
+  }
+
+  /* Status Bar (non-sticky compact card inside main) */
+  .statusbar {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--muted);
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .statusbar.warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #78350f;
+  }
+  .statusbar.success {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #064e3b;
+  }
+  .statusbar-inner {
+    min-height: 36px;
+    padding: 6px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  .status-msg {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+  .status-msg a {
+    color: var(--accent);
+    font-weight: 600;
+    text-underline-offset: 2px;
+  }
+  .status-msg a:hover { color: var(--accent-hover); }
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 220px;
+    flex-shrink: 0;
+  }
+  .progress-track {
+    flex: 1;
+    height: 6px;
+    background: rgba(28, 25, 23, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 100ms linear;
+  }
+  .progress-pct {
+    width: 36px;
+    text-align: right;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* Main Container */
+  main {
+    max-width: 1360px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 12px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    transition: opacity 150ms ease;
+  }
+  main[inert] { opacity: 0.6; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  /* Source Media Bar */
+  .media-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px;
+  }
+  .source-slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--well);
+    border-radius: 8px;
+    transition: background-color 150ms ease, box-shadow 150ms ease;
+  }
+  .source-slot.drag {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .slot-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .slot-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .source-slot.loaded .slot-icon.vid {
+    background: #e7e5e4;
+    border-color: transparent;
+    color: #44403c;
+  }
+  .source-slot.loaded .slot-icon.aud {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  .slot-meta { min-width: 0; }
+  .slot-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+  .slot-title span {
+    margin-left: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .slot-sub {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .source-slot.loaded .slot-sub {
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .btn-outline {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  }
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Video Monitor directly above timeline tracks (resizable height) */
+  .monitor-stage {
+    position: relative;
+    height: 210px;
+    background: #13171f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .monitor-stage.drag { box-shadow: inset 0 0 0 2px var(--accent); }
+  #vid {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .vid-clock {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 11px;
+    pointer-events: none;
+    display: none;
+  }
+  .monitor-stage.has-video .vid-clock { display: block; }
+  .monitor-stage.has-video #vid {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .dropzone {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--well);
+    text-align: center;
+    padding: 16px;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+  .dropzone:hover { background: #f5f5f4; }
+  .monitor-stage.has-video .dropzone { display: none; }
+  .dz-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dz-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .dz-sub {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .overlay-play {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.9;
+    transition: opacity 280ms ease, background-color 150ms ease;
+  }
+  .monitor-stage.has-video .overlay-play { display: flex; }
+  .overlay-play.fade { opacity: 0; }
+  .monitor-stage:hover .overlay-play.fade,
+  .overlay-play:focus-visible { opacity: 0.95; }
+  .overlay-play:hover { background: rgba(0, 0, 0, 0.75); }
+  .monitor-stage.playing .vid-clock { opacity: 0.6; }
+  .monitor-stage.playing:hover .vid-clock { opacity: 0.95; }
+
+  /* Vertical drag resize handle */
+  .resizer {
+    height: 7px;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--well);
+    cursor: ns-resize;
+    touch-action: none;
+    user-select: none;
+    transition: background-color 120ms ease;
+  }
+  .resizer::before {
+    content: "";
+    width: 40px;
+    height: 2px;
+    border-radius: 999px;
+    background: #d6d3d1;
+    transition: background-color 120ms ease;
+  }
+  .resizer:hover, .resizer.dragging { background: #fff7ed; }
+  .resizer:hover::before, .resizer.dragging::before { background: var(--accent); }
+
+  /* Timeline Toolbar BELOW the tracks */
+  .tl-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding: 10px 14px;
+    background: var(--well);
+  }
+  .tl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(214, 211, 209, 0.55);
+  }
+  .segmented button {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .segmented button.on {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+  }
+  .segmented button#s2.on { color: var(--accent); }
+  .divider-v {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+  }
+  .btn-auto {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid rgba(234, 88, 12, 0.4);
+    border-radius: 7px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 150ms ease;
+  }
+  .btn-auto:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-auto:disabled {
+    border-color: var(--border);
+    background: var(--well);
+    color: #a8a29e;
+    opacity: 1;
+  }
+  .btn-auto.press {
+    transform: scale(0.97);
+    background: #ffedd5;
+    color: var(--accent-hover);
+  }
+  .btn-group {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .btn-group > button,
+  .btn-group > span {
+    height: 30px;
+    border: none;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .btn-group > :last-child { border-right: none; }
+  .btn-group > button {
+    padding: 0 9px;
+    transition: background-color 150ms ease;
+  }
+  .btn-group > button:hover:not(:disabled) { background: #f5f5f4; }
+  .btn-group > button.on {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-group > button.on:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-group > .lbl {
+    padding: 0 8px;
+    background: var(--well);
+    color: var(--muted);
+    font-size: 11px;
+    cursor: default;
+  }
+  .btn-group > .span-read {
+    min-width: 54px;
+    padding: 0 8px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: default;
+  }
+  .btn-group .sq {
+    width: 32px;
+    padding: 0;
+  }
+  .btn-flat {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .btn-flat:hover:not(:disabled) {
+    background: var(--well);
+    border-color: var(--border-strong);
+  }
+  .btn-flat.muted-text { color: var(--muted); }
+
+  /* Zero-gap stacked rows */
+  .tracks-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .track-row {
+    display: flex;
+    align-items: stretch;
+    margin: 0;
+    height: 144px;
+    overflow: hidden;
+  }
+  .track-row.overview-row {
+    height: 38px;
+    border-bottom: 1px solid var(--border);
+  }
+  .track-row canvas {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    border: none;
+    touch-action: none;
+    background: #fff;
+  }
+  #ov { cursor: pointer; }
+  #cv { cursor: grab; }
+  #cv:active { cursor: grabbing; }
+  #ce { cursor: ew-resize; }
+  .vol-rail {
+    width: 64px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--border);
+    background: var(--well);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 8px 6px;
+  }
+  .vol-rail.overview-cap {
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--subtle);
+    padding: 0;
+  }
+  .vol-pct {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .vol-pct.accent { color: var(--ink); }
+  .vol-slider-box {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .vslider {
+    -webkit-appearance: none;
+    appearance: none;
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 24px;
+    height: 82px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+  }
+  .vslider::-webkit-slider-runnable-track {
+    width: 4px;
+    border-radius: 999px;
+    background: #e7e5e4;
+  }
+  .vslider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-left: -5px;
+    border-radius: 999px;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.18);
+  }
+  .vslider.slate::-webkit-slider-thumb { border-color: #57534e; }
+  .vslider::-moz-range-track {
+    width: 4px;
+    border-radius: 999px;
+    background: #e7e5e4;
+  }
+  .vslider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.18);
+  }
+  .vslider.slate::-moz-range-thumb { border-color: #57534e; }
+  .mute-btn {
+    width: 100%;
+    height: 24px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 150ms ease;
+    padding: 0;
+  }
+  .mute-btn:hover:not(:disabled) { color: var(--ink); border-color: var(--border-strong); }
+  .mute-btn.on {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+  }
+  .tl-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 14px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 11px;
+    color: var(--subtle);
+  }
+  .tl-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .leg-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .leg-line-red {
+    width: 2px;
+    height: 10px;
+    background: var(--playhead);
+    display: inline-block;
+  }
+  .leg-line-anchor {
+    width: 0;
+    height: 10px;
+    border-left: 2px dashed var(--anchor);
+    display: inline-block;
+  }
+
+  /* Three-Column Inspector Strip */
+  .inspector {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .insp-col {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    border-right: 1px solid var(--border);
+  }
+  .insp-col:last-child { border-right: none; }
+  .insp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .insp-head h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .insp-val {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .insp-val.neutral { color: var(--ink); }
+  .insp-val.warn { color: #b45309; }
+  .mini-btn {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mini-btn:hover:not(:disabled) {
+    color: var(--ink);
+    border-color: var(--border-strong);
+  }
+  .hslider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 20px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+  }
+  .hslider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: #e7e5e4;
+  }
+  .hslider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 999px;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.18);
+  }
+  .hslider::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: #e7e5e4;
+  }
+  .hslider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    border: 2px solid var(--accent);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.18);
+  }
+  .scale-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--subtle);
+    margin-top: 3px;
+  }
+  .meter {
+    height: 8px;
+    border-radius: 999px;
+    background: #f5f5f4;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 50%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width 75ms linear, background-color 120ms ease;
+  }
+  .field-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .select {
+    width: 100%;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 0 10px;
+    cursor: pointer;
+  }
+  .select:hover { border-color: var(--border-strong); }
+  .r2-box {
+    background: var(--well);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .r2-title {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .r2-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .r2-grid select {
+    width: 100%;
+    height: 30px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 11px;
+    padding: 0 6px;
+    cursor: pointer;
+  }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .check-row input {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+  .preview-row {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-secondary {
+    flex: 1;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 150ms ease, color 150ms ease;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .sec-input {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--well);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .sec-input input {
+    width: 40px;
+    border: none;
+    background: transparent;
+    text-align: right;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink);
+    padding: 0;
+  }
+  .dl-list {
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .dl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px solid #f5f5f4;
+  }
+  .dl-row:last-child { border-bottom: none; }
+  .dl-row dt { color: var(--muted); }
+  .dl-row dd { margin: 0; font-weight: 500; color: var(--ink); }
+  .helper-note {
+    margin: auto 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .btn-export-full {
+    margin-top: auto;
+    width: 100%;
+    height: 40px;
+  }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.7);
+    padding: 12px 20px;
+  }
+  .footer-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--subtle);
+  }
+
+  @media (max-width: 960px) {
+    .inspector { grid-template-columns: 1fr; }
+    .insp-col { border-right: none; border-bottom: 1px solid var(--border); }
+    .insp-col:last-child { border-bottom: none; }
+  }
+  @media (max-width: 720px) {
+    .media-bar { grid-template-columns: 1fr; }
+    main { padding-left: 12px; padding-right: 12px; }
+    .divider-v, .kbd-hint { display: none; }
+  }
+  #stbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; box-shadow: 0 2px 8px rgba(28,25,23,.08); }
+  #stbar { align-self: flex-start; justify-self: start; width: fit-content; max-width: 100%; background: rgba(255,255,255,.68); }
+  #stbar.warn { background: rgba(255,251,235,.75); }
+  #stbar.success { background: rgba(236,253,245,.75); }
+  #stbar .status-msg { flex: 0 1 auto; }
+  .lm { margin-top: 8px; padding: 3px; border: 4px solid transparent; border-radius: 7px; display: grid; gap: 3px; }
+  .lm-row { position: relative; height: 7px; border-radius: 2px; overflow: hidden; background: #e7e5e4; }
+  .lm-fill { position: absolute; inset: 0; clip-path: inset(0 100% 0 0);
+    background: linear-gradient(90deg, #16a34a 0 80%, #eab308 80% 95%, #dc2626 95% 100%); }
+  .lm-peak { position: absolute; top: 0; bottom: 0; width: 3px; left: 0; margin-left: -3px; background: #16a34a; opacity: 0; }
+  .lm.clip { border-color: #ff1a1a; background: rgba(255,26,26,.14); box-shadow: 0 0 10px rgba(255,26,26,.75); }
+  .lm-scale { position: relative; height: 13px; font-size: 10px; color: var(--muted); }
+  .lm-scale span { position: absolute; transform: translateX(-50%); }
+  .lm-scale span:first-child { transform: none; }
+  .lm-scale span:last-child { transform: translateX(-100%); }
+  .ask { padding: 12px 14px; border-top: 1px solid #fde68a; background: #fffbeb; color: #78350f; font-size: 12.5px; display: flex; flex-direction: column; gap: 8px; }
+  .ask div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ask button { min-width: 230px; min-height: 32px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .ask button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <main id="main">
+    <!-- Non-sticky Status Strip -->
+    <div id="stbar" class="statusbar" role="status" aria-live="polite">
+      <div class="statusbar-inner">
+        <div id="st" class="status-msg">Choose a video file and an external audio recording to begin.</div>
+        <div id="progWrap" class="progress-wrap" hidden>
+          <div class="progress-track"><div id="progFill" class="progress-fill"></div></div>
+          <span id="progPct" class="progress-pct mono">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Source Media Bar -->
+    <section class="card media-bar" aria-label="Source media files">
+      <div id="slotV" class="source-slot">
+        <div class="slot-left">
+          <div class="slot-icon vid" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/></svg>
+          </div>
+          <div class="slot-meta">
+            <div class="slot-title">Video file<span id="vMeta"></span></div>
+            <div id="vName" class="slot-sub">Camera recording (MP4, MOV, MKV, WebM)</div>
+          </div>
+        </div>
+        <label class="btn-outline">
+          <span id="vBtn">Choose</span>
+          <input type="file" id="fv" accept="video/*" class="sr-only" aria-label="Choose video file">
+        </label>
+      </div>
+
+      <div id="slotA" class="source-slot">
+        <div class="slot-left">
+          <div class="slot-icon aud" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>
+          </div>
+          <div class="slot-meta">
+            <div class="slot-title">External audio<span id="aMeta"></span></div>
+            <div id="aName" class="slot-sub">Mic track (WAV, Opus, OGG, MP3)</div>
+          </div>
+        </div>
+        <label class="btn-outline">
+          <span id="aBtn">Choose</span>
+          <input type="file" id="fa" accept="audio/*,.wav,.opus,.ogg,.mp3" class="sr-only" aria-label="Choose external audio file">
+        </label>
+      </div>
+    </section>
+
+    <!-- Unified Zero-Gap Video + Multitrack Timeline Console -->
+    <section class="card" aria-label="Video preview and multitrack timeline">
+      <div id="screen" class="monitor-stage">
+        <video id="vid" muted playsinline></video>
+        <label class="dropzone" for="fv">
+          <div class="dz-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/></svg>
+          </div>
+          <p class="dz-title">Drop a video file here, or click to browse</p>
+          <p class="dz-sub">MP4, MOV, MKV, or WebM · Processed locally in your browser</p>
+        </label>
+        <button type="button" id="ovPlay" class="overlay-play" title="Play (Space)" aria-label="Play or pause video">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+        </button>
+        <div id="vidClock" class="vid-clock mono">0:00.0 / 0:00.0</div>
+      </div>
+
+      <div id="resizeVideo" class="resizer" role="separator" aria-orientation="horizontal" aria-label="Resize video preview height" title="Drag to resize video height (double-click to reset)"></div>
+
+      <div class="tracks-stack">
+        <div class="track-row overview-row">
+          <canvas id="ov" aria-label="Full video overview timeline"></canvas>
+          <div class="vol-rail overview-cap">Vol</div>
+        </div>
+
+        <div id="rowVideo" class="track-row">
+          <canvas id="cv" aria-label="Camera audio waveform"></canvas>
+          <div class="vol-rail">
+            <span id="gvPct" class="vol-pct mono">50%</span>
+            <div class="vol-slider-box">
+              <input type="range" id="gv" class="vslider slate" min="0" max="1.5" step="0.01" value="0.5" aria-label="Phone camera audio volume">
+            </div>
+            <button type="button" id="mv" class="mute-btn" disabled>Mute</button>
+          </div>
+        </div>
+
+        <div id="resizeVideoWave" class="resizer" role="separator" aria-orientation="horizontal" aria-label="Resize camera audio waveform height" title="Drag to resize camera waveform height (double-click to reset)"></div>
+
+        <div id="rowMic" class="track-row">
+          <canvas id="ce" aria-label="External microphone audio waveform"></canvas>
+          <div class="vol-rail">
+            <span id="gaPct" class="vol-pct accent mono">100%</span>
+            <div class="vol-slider-box">
+              <input type="range" id="ga" class="vslider" min="0" max="1.5" step="0.01" value="1" aria-label="External mic volume">
+            </div>
+            <button type="button" id="ma" class="mute-btn" disabled>Mute</button>
+          </div>
+        </div>
+
+        <div id="resizeMicWave" class="resizer" role="separator" aria-orientation="horizontal" aria-label="Resize external mic waveform height" title="Drag to resize external mic waveform height (double-click to reset)"></div>
+      </div>
+
+      <!-- Sync, Trim, and Zoom Toolbar placed BELOW the tracks -->
+      <div class="tl-toolbar">
+        <div class="tl-group">
+          <div class="segmented" role="group" aria-label="Alignment step">
+            <button type="button" id="s1" class="on" disabled>1. Align start</button>
+            <button type="button" id="s2" disabled>2. Fit end</button>
+          </div>
+          <div class="divider-v" aria-hidden="true"></div>
+          <button type="button" id="auto" class="btn-auto" disabled>Auto align</button>
+          <div class="btn-group" role="group" aria-label="Fine nudge offset in milliseconds">
+            <button type="button" data-n="-10" class="mono" disabled>−10 ms</button>
+            <button type="button" data-n="-1" class="mono" disabled>−1</button>
+            <button type="button" data-n="1" class="mono" disabled>+1</button>
+            <button type="button" data-n="10" class="mono" disabled>+10 ms</button>
+          </div>
+          <button type="button" id="af" class="btn-flat" disabled>Auto fit end</button>
+          <button type="button" id="rs" class="btn-flat muted-text" disabled>Reset drift</button>
+        </div>
+
+        <div class="tl-group">
+          <div class="btn-group" role="group" aria-label="Trim at playhead">
+            <span class="lbl">Trim</span>
+            <button type="button" id="t1" disabled>Start here</button>
+            <button type="button" id="t2" disabled>End here</button>
+            <button type="button" id="t0" class="muted-text" disabled>No trim</button>
+          </div>
+          <div class="btn-group" role="group" aria-label="Timeline zoom">
+            <button type="button" id="zo" class="sq" aria-label="Zoom out" title="Zoom out" disabled>−</button>
+            <span id="zoomSpan" class="span-read mono">—</span>
+            <button type="button" id="zi" class="sq" aria-label="Zoom in" title="Zoom in" disabled>+</button>
+            <button type="button" id="zf" class="sq" aria-label="Fit entire timeline" title="Fit entire timeline" disabled>⤢</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ask" id="ask" hidden></div>
+
+      <div class="tl-footer">
+        <div class="tl-legend">
+          <span>Wheel to zoom</span>
+          <span aria-hidden="true">·</span>
+          <span>Drag borders to resize height</span>
+          <span aria-hidden="true">·</span>
+          <span>Mic: yellow &gt; −6 dB, red clip</span>
+        </div>
+        <div class="tl-legend">
+          <span class="leg-mark"><i class="leg-line-red" aria-hidden="true"></i> Playhead</span>
+          <span class="leg-mark"><i class="leg-line-anchor" aria-hidden="true"></i> Anchor lock</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Three-Column Inspector -->
+    <section class="card inspector" aria-label="Speed, master level, and export settings">
+      <div class="insp-col">
+        <div class="insp-head">
+          <h2>01. Speed &amp; Time Stretch</h2>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span id="spv" class="insp-val mono">×1.00</span>
+            <button type="button" id="sp1" class="mini-btn" disabled>×1</button>
+          </div>
+        </div>
+        <div>
+          <label for="spd" class="sr-only">Playback speed multiplier</label>
+          <input type="range" id="spd" class="hslider" min="0.7" max="1.5" step="0.01" value="1">
+          <div class="scale-labels mono"><span>×0.70</span><span>×1.00</span><span>×1.50</span></div>
+        </div>
+        <div>
+          <label class="field-label" for="eng">Stretch engine</label>
+          <select id="eng" class="select">
+            <option value="3">R3 (finer): strings, voice</option>
+            <option value="2">R2 (faster): piano, sharp attacks</option>
+          </select>
+        </div>
+        <div id="r2o" class="r2-box" hidden>
+          <p class="r2-title">R2 engine settings</p>
+          <div class="r2-grid">
+            <label><span class="field-label">Attacks</span>
+              <select id="r2t"><option value="0">Crisp</option><option value="256">Mixed</option><option value="512">Smooth</option></select>
+            </label>
+            <label><span class="field-label">Detector</span>
+              <select id="r2d"><option value="0">Compound</option><option value="1024">Percussive</option><option value="2048">Soft</option></select>
+            </label>
+            <label><span class="field-label">Window</span>
+              <select id="r2w"><option value="0">Standard</option><option value="2097152">Long</option><option value="1048576">Short</option></select>
+            </label>
+          </div>
+          <label class="check-row"><input type="checkbox" id="r2p"><span>No phase lamination</span></label>
+        </div>
+        <div class="preview-row">
+          <button type="button" id="pv" class="btn-secondary" disabled>Listen to result</button>
+          <label class="sec-input">
+            <input type="number" id="pvs" value="10" min="1" step="1" inputmode="numeric" aria-label="Preview duration in seconds">
+            <span>s</span>
+          </label>
+          <button type="button" id="apl" class="btn-secondary" title="Apply this speed to the whole clip, then listen with Play" disabled>Apply</button>
+        </div>
+      </div>
+
+      <div class="insp-col">
+        <div class="insp-head">
+          <h2>02. Master Level</h2>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span id="db" class="insp-val neutral mono">0.0 dB</span>
+            <button type="button" id="g0" class="mini-btn" disabled>0 dB</button>
+          </div>
+        </div>
+        <div>
+          <label for="gm" class="sr-only">Master audio gain</label>
+          <input type="range" id="gm" class="hslider" min="0" max="2" step="0.01" value="1">
+          <div class="scale-labels mono"><span>−∞</span><span>−6 dB</span><span>0 dB</span><span>+3.5</span><span>+6 dB</span></div>
+          <div id="lm" class="lm mono" aria-hidden="true">
+            <div class="lm-row"><div class="lm-fill"></div><div class="lm-peak"></div></div>
+            <div class="lm-row"><div class="lm-fill"></div><div class="lm-peak"></div></div>
+            <div class="lm-scale"><span style="left:0">−60</span><span style="left:80%">−12</span><span style="left:95%">−3</span><span style="left:100%">0</span></div>
+          </div>
+        </div>
+        <dl class="dl-list">
+          <div class="dl-row"><dt>Linear gain</dt><dd id="linGain" class="mono">100%</dd></div>
+          <div class="dl-row"><dt>Level mode</dt><dd id="lvlMode">Unity (0 dB)</dd></div>
+        </dl>
+        <p class="helper-note">Saved file keeps external mic audio only at the Master level (re-encoded if not 0 dB). Camera and Mic track sliders affect live playback only.</p>
+      </div>
+
+      <div class="insp-col">
+        <div class="insp-head">
+          <h2>03. Output &amp; Export</h2>
+        </div>
+        <div>
+          <label class="field-label" for="fmt">Output audio format</label>
+          <select id="fmt" class="select">
+            <option value="opus">Opus in MP4</option>
+            <option value="mp3">MP3 in MP4 (more compatible)</option>
+            <option value="wav">WAV (uncompressed) in MOV</option>
+          </select>
+        </div>
+        <dl class="dl-list">
+          <div class="dl-row"><dt>Video track</dt><dd id="vidMode">Stream copy (no re-encode)</dd></div>
+          <div class="dl-row"><dt>Audio processing</dt><dd id="audMode">Copy if format matches</dd></div>
+        </dl>
+        <button type="button" id="ex" class="btn-primary btn-export-full" disabled>Save video with new audio</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>All video and audio processing runs locally inside your browser.</span>
+      <span>Space play/pause · Wheel zoom · Drag mic track to align</span>
+    </div>
+  </footer>
+</div>
+
 <script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs"}}</script>
 <script type="module">
 import * as M from 'mediabunny';
-const $=id=>document.getElementById(id), R=4000, vid=$('vid');
-let cut1=0,cut2=Infinity,V=null,A=null,c=0,span=10,off=0,k=1,av=0,end=false,ac=null,gm=null,gv=null,ga=null,playing=false,token=0,nodes=[],ref=null,busy=false;
-const say=(t,warn)=>{$('st').textContent=t;$('st').classList.toggle('warn',!!warn)};
-document.addEventListener('touchstart',()=>{},{passive:true}); // чтобы :active работал на iOS
-function ready(){
-  document.querySelectorAll('button').forEach(b=>{if(b.id!=='zi'&&b.id!=='zo'&&b.id!=='play'&&b.id!=='mv'&&b.id!=='ma'&&!/^t/.test(b.id))b.disabled=!(V&&A);else b.disabled=!V;
-    if((b.id==='auto'||b.id==='af')&&V&&!V.at) b.disabled=true});
-}
-const info=()=>busy?null:say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`+(V&&!V.at?` ${V.note} Auto align is off: drag the lower wave to place your audio.`:''),!!(V&&!V.at));
 
-async function load(file,isVideo){
-  const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
-  const vt=isVideo?await input.getPrimaryVideoTrack():null;
-  if(isVideo&&!vt) throw Error('the file has no video');
-  let at=await input.getPrimaryAudioTrack(), note='';
-  if(at&&!await at.canDecode()){ if(!isVideo) throw Error('the browser cannot decode this audio'); at=null; note='The browser cannot decode the video’s audio.'; }
-  if(!at&&!isVideo) throw Error('the file has no audio track');
-  if(!at&&!note) note='The video has no audio track.';
-  const dur=await input.computeDuration();
-  if(isVideo){
-    // у обрезанного файла заголовок обещает больше, чем реально читается
-    const md=await input.getDurationFromMetadata();
-    if(!(dur>0)||(md&&md-dur>Math.max(1,md*.02))) throw Error('the video is damaged or cut off (incomplete copy or download?)');
+const $ = (id) => document.getElementById(id);
+const R = 4000;
+const SURE = 1.3;
+const WARN_RAW = 16422;
+const CLIP_RAW = 32700;
+const RB = 'https://cdn.jsdelivr.net/npm/rubberband-wasm@3.3.0/dist/';
+const NICE_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+
+const vid = $('vid');
+let cut1 = 0, cut2 = Infinity;
+let V = null, A = null;
+let c = 0, span = 10, off = 0, k = 1, av = 0, end = false;
+let ac = null, gm = null, gv = null, ga = null;
+let playing = false, prev = false, busy = false;
+let bus = null, mg = null; // level meter routing
+let applied = null; // stretched audio of the whole kept range
+let token = 0, nodes = [], ref = null, timer = 0, want = null;
+const muted = { gv: false, ga: false };
+
+const clock = (t) => {
+  if (!Number.isFinite(t) || t < 0) return '0:00.0';
+  return Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+};
+const fmtSpan = (s) => (s < 1 ? (s * 1000).toFixed(0) + ' ms' : s.toFixed(1) + ' s');
+const fmtDb = (g) => {
+  if (!(g > 0.0001)) return '−∞ dB';
+  const db = 20 * Math.log10(g);
+  return Math.abs(db) < 0.05 ? '0.0 dB' : (db > 0 ? '+' : '−') + Math.abs(db).toFixed(1) + ' dB';
+};
+const fmtSize = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+
+function say(t, tone = 'neutral', pct = null) {
+  const bar = $('stbar');
+  bar.classList.remove('warn', 'success');
+  if (tone === true || tone === 'warn') bar.classList.add('warn');
+  else if (tone === 'success') bar.classList.add('success');
+  $('st').textContent = t;
+  const pw = $('progWrap');
+  if (typeof pct === 'number') {
+    pw.hidden = false;
+    const cl = Math.max(0, Math.min(100, pct));
+    $('progFill').style.width = cl + '%';
+    $('progPct').textContent = Math.round(cl) + '%';
+  } else {
+    pw.hidden = true;
   }
-  const n=Math.ceil(dur*R)+R, lo=new Int16Array(n), hi=new Int16Array(n);
-  let peak=1,shown=0;
-  if(at) for await(const s of new M.AudioSampleSink(at).samples()){
-    const len=s.numberOfFrames, buf=new Float32Array(len);
-    for(let ch=0;ch<s.numberOfChannels;ch++){
-      s.copyTo(buf,{planeIndex:ch,format:'f32-planar'});
-      for(let i=0;i<len;i++){
-        const j=Math.floor((s.timestamp+i/s.sampleRate)*R); if(j<0||j>=n) continue;
-        const x=Math.max(-32767,Math.min(32767,buf[i]*32767))|0;
-        if(x<lo[j]) lo[j]=x; if(x>hi[j]) hi[j]=x; if(Math.abs(x)>peak) peak=Math.abs(x);
+}
+
+function updateReadouts() {
+  $('zoomSpan').textContent = V ? fmtSpan(span) : '—';
+  const S = +$('spd').value, G = +$('gm').value;
+  $('apl').textContent = applied && applied.key === applyKey() ? 'Applied ✓' : 'Apply';
+  $('vidMode').textContent = cutMode === 'full' ? 'Re-encode the whole video' : cutMode === 'smart' ? 'Re-encode the start, copy the rest' : 'Stream copy (no re-encode)';
+  $('audMode').textContent = S !== 1 || G !== 1 ? 'Re-encode with changes' : 'Copy if format matches';
+  $('linGain').textContent = Math.round(G * 100) + '%';
+  $('lvlMode').textContent = G === 1 ? 'Unity (0 dB)' : G === 0 ? 'Muted output' : 'Scaled on export';
+  const dbEl = $('db');
+  dbEl.textContent = fmtDb(G);
+  dbEl.className = 'insp-val mono ' + (G > 1.45 ? 'warn' : 'neutral');
+}
+
+function ready() {
+  const hasV = !!V, hasBoth = !!(V && A);
+  ['zi', 'zo', 'zf', 'mv', 'ma', 't1', 't2', 't0'].forEach((id) => $(id).disabled = !hasV);
+  ['s1', 's2', 'rs', 'pv', 'ex'].forEach((id) => $(id).disabled = !hasBoth);
+  document.querySelectorAll('[data-n]').forEach((b) => b.disabled = !hasBoth);
+  $('auto').disabled = !hasBoth || !V.at;
+  $('af').disabled = !hasBoth || !V.at;
+  $('sp1').disabled = !hasBoth || +$('spd').value === 1;
+  $('g0').disabled = +$('gm').value === 1;
+  $('apl').disabled = !hasBoth || +$('spd').value === 1;
+  $('screen').classList.toggle('has-video', hasV);
+  updateReadouts();
+}
+
+function info() {
+  if (busy) return;
+  if (!V && !A) return say('Choose a video file and an external audio recording to begin.');
+  if (!V) return say('External audio loaded. Now choose a video file.');
+  if (!A) return say(V.at ? 'Video loaded. Now choose the external audio recording.' : `${V.note} Now choose the external audio recording.`, !V.at ? 'warn' : 'neutral');
+  const txt = `Offset ${(off * 1000).toFixed(0)} ms, video speed ×${(1 / k).toFixed(6)}. Window ${fmtSpan(span)}, position ${c.toFixed(3)} s.`;
+  say(txt + (!V.at ? ` ${V.note} Auto align is off: drag the external mic wave to place your audio.` : ''), !V.at ? 'warn' : 'neutral');
+}
+
+function marks() {
+  $('t1').classList.toggle('on', cut1 > 0);
+  $('t2').classList.toggle('on', !!V && cut2 < V.dur);
+}
+
+async function load(file, isVideo) {
+  const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+  const vt = isVideo ? await input.getPrimaryVideoTrack() : null;
+  if (isVideo && !vt) throw Error('the file has no video track');
+  let at = await input.getPrimaryAudioTrack(), note = '';
+  if (at && !(await at.canDecode())) {
+    if (!isVideo) throw Error('the browser cannot decode this audio format');
+    at = null;
+    note = 'The browser cannot decode the video’s audio track.';
+  }
+  if (!at && !isVideo) throw Error('the file has no audio track');
+  if (!at && !note) note = 'The video has no audio track.';
+  const dur = await input.computeDuration();
+  if (isVideo) {
+    const md = await input.getDurationFromMetadata();
+    if (!(dur > 0) || (md && md - dur > Math.max(1, md * 0.02))) {
+      throw Error('the video is damaged or cut off (incomplete copy or download?)');
+    }
+  }
+  const n = Math.ceil(dur * R) + R, lo = new Int16Array(n), hi = new Int16Array(n);
+  let peak = 1, shown = 0;
+  if (at) {
+    for await (const s of new M.AudioSampleSink(at).samples()) {
+      const len = s.numberOfFrames, buf = new Float32Array(len);
+      for (let ch = 0; ch < s.numberOfChannels; ch++) {
+        s.copyTo(buf, { planeIndex: ch, format: 'f32-planar' });
+        for (let i = 0; i < len; i++) {
+          const j = Math.floor((s.timestamp + i / s.sampleRate) * R);
+          if (j < 0 || j >= n) continue;
+          const x = Math.max(-32767, Math.min(32767, buf[i] * 32767)) | 0;
+          if (x < lo[j]) lo[j] = x;
+          if (x > hi[j]) hi[j] = x;
+          const ax = x < 0 ? -x : x;
+          if (ax > peak) peak = ax;
+        }
+      }
+      if (s.timestamp - shown > 5) {
+        shown = s.timestamp;
+        say(`Reading ${isVideo ? 'video audio' : 'external audio'}…`, 'neutral', Math.round((100 * shown) / dur));
+      }
+      s.close();
+    }
+  }
+  return { file, at, vt, dur, lo, hi, peak, note };
+}
+
+async function openFile(file, isV) {
+  if (!file) return;
+  try {
+    stop();
+    unapply();
+    lock(true);
+    say(`Reading ${isV ? 'video' : 'external audio'}…`, 'neutral', 0);
+    const t = await load(file, isV);
+    if (isV) {
+      V = t;
+      vid.src = URL.createObjectURL(file);
+      span = Math.min(t.dur, 30);
+      c = span / 2;
+      $('slotV').classList.add('loaded');
+      $('vName').textContent = file.name + (!t.at ? ' · No audio track' : '');
+      $('vMeta').textContent = `${clock(t.dur)} · ${fmtSize(file.size)}`;
+      $('vBtn').textContent = 'Replace';
+    } else {
+      A = t;
+      $('slotA').classList.add('loaded');
+      $('aName').textContent = file.name;
+      $('aMeta').textContent = `${clock(t.dur)} · ${fmtSize(file.size)}`;
+      $('aBtn').textContent = 'Replace';
+    }
+    off = 0; k = 1; av = 0; cut1 = 0; cut2 = Infinity; cutMode = null; $('ask').hidden = true;
+    setMode(false);
+    lock(false);
+    ready();
+    marks();
+    show();
+    info();
+  } catch (err) {
+    lock(false);
+    say(`Could not open ${file.name}: ${err.message}`, 'warn');
+  }
+}
+
+$('fv').onchange = (e) => { openFile(e.target.files[0], true); e.target.value = ''; };
+$('fa').onchange = (e) => { openFile(e.target.files[0], false); e.target.value = ''; };
+for (const [id, isV] of [['slotV', true], ['slotA', false], ['screen', true]]) {
+  const el = $(id);
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drag'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drag'));
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.classList.remove('drag');
+    openFile(e.dataTransfer.files[0], isV);
+  });
+}
+
+function ticksFor(from, to, maxMajor) {
+  const sp = to - from;
+  if (!(sp > 0)) return [];
+  const major = NICE_STEPS.find((s) => s >= sp / Math.max(2, maxMajor)) ?? 600;
+  const minor = major / (major === 0.5 || major === 5 || major === 15 ? 5 : 2);
+  const out = [];
+  for (let t = Math.ceil(Math.max(0, from) / minor) * minor; t <= to + minor * 0.01; t += minor) {
+    const r = Math.round(t / minor) * minor;
+    const isMaj = Math.abs(r / major - Math.round(r / major)) < 1e-4;
+    let label = '';
+    if (isMaj) {
+      if (major < 1) label = r.toFixed(major < 0.1 ? 2 : 1) + 's';
+      else if (r >= 60 || major >= 60) label = Math.floor(r / 60) + ':' + String(Math.floor(r % 60)).padStart(2, '0');
+      else label = Math.round(r) + 's';
+    }
+    out.push({ time: r, label, major: isMaj });
+  }
+  return out;
+}
+
+function shade(g, w, h, top, from, to) {
+  if (!(to > from)) return;
+  const X = (t) => ((t - from) / (to - from)) * w;
+  g.fillStyle = 'rgba(28,25,23,0.08)';
+  if (cut1 > 0) {
+    const x1 = Math.max(0, Math.min(w, X(cut1)));
+    g.fillRect(0, top, x1, h - top);
+    if (x1 > 0 && x1 < w) {
+      g.fillStyle = 'rgba(234,88,12,0.72)';
+      g.fillRect(x1 - 1, top, 2, h - top);
+      g.fillStyle = 'rgba(28,25,23,0.08)';
+    }
+  }
+  if (V && cut2 < V.dur) {
+    const x2 = Math.max(0, Math.min(w, X(cut2)));
+    g.fillRect(x2, top, Math.max(0, w - x2), h - top);
+    if (x2 > 0 && x2 < w) {
+      g.fillStyle = 'rgba(234,88,12,0.72)';
+      g.fillRect(x2 - 1, top, 2, h - top);
+    }
+  }
+}
+
+function wave(cv, T, map, baseCol, label, from, to, isMic, ruler, emptyHint) {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(cv.clientWidth * d));
+  const h = Math.max(1, Math.round(cv.clientHeight * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, w, h);
+
+  const rh = ruler ? Math.round(22 * d) : 0;
+  const top = rh, wh = h - rh, mid = top + wh / 2;
+
+  if (ruler) {
+    g.fillStyle = '#fafaf9';
+    g.fillRect(0, 0, w, rh);
+    g.fillStyle = '#e7e5e4';
+    g.fillRect(0, rh - d, w, d);
+    if (V && to > from) {
+      g.font = `${Math.round(10 * d)}px "JetBrains Mono", monospace`;
+      g.textBaseline = 'middle';
+      for (const tk of ticksFor(from, to, Math.max(3, Math.floor(w / (d * 110))))) {
+        const x = Math.round(((tk.time - from) / (to - from)) * w);
+        if (x < 0 || x > w) continue;
+        if (tk.major) {
+          g.fillStyle = '#f5f5f4'; g.fillRect(x, top, d, wh);
+          g.fillStyle = '#a8a29e'; g.fillRect(x, rh - 6 * d, d, 6 * d);
+          if (tk.label && x < w - 38 * d) { g.fillStyle = '#57534e'; g.fillText(tk.label, x + 4 * d, rh / 2 - d); }
+        } else {
+          g.fillStyle = '#d6d3d1'; g.fillRect(x, rh - 3.5 * d, d, 3.5 * d);
+        }
       }
     }
-    if(s.timestamp-shown>5){shown=s.timestamp;say(`Reading ${isVideo?'video':'audio'}: ${Math.round(100*shown/dur)}%`)}
-    s.close();
   }
-  return {file,at,vt,dur,lo,hi,peak,note};
-}
-for(const [id,isV] of [['fv',true],['fa',false]]) $(id).onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{
-    stop(); const t=await load(f,isV);
-    if(isV){V=t;vid.src=URL.createObjectURL(f);span=Math.min(t.dur,30);c=span/2}else A=t;
-    off=0;k=1;av=0;ready();marks();cut1=0;cut2=Infinity;setMode(false);info();
-  }catch(err){say(`Could not open ${f.name}: ${err.message}`,true)}
-};
 
-function wave(cv,T,map,color,label,from,to){
-  const d=devicePixelRatio||1,w=cv.width=cv.clientWidth*d,h=cv.height=cv.clientHeight*d,g=cv.getContext('2d');
-  if(T){
-    const mic=T===A, G=mic?+$('gm').value:1; g.fillStyle=color; const s=mic?h/2/32767*G:h/2/T.peak;
-    for(let x=0;x<w;x++){
-      const a=Math.floor(map(from+(to-from)*x/w)*R), b=Math.max(a+1,Math.floor(map(from+(to-from)*(x+1)/w)*R));
-      if(b<0||a>=T.lo.length) continue;
-      let mn=0,mx=0; for(let i=Math.max(0,a);i<Math.min(b,T.lo.length);i++){if(T.lo[i]<mn)mn=T.lo[i];if(T.hi[i]>mx)mx=T.hi[i]}
-      if(mic){const q=Math.max(mx,-mn)*G;g.fillStyle=q>=32700?'#d0342c':q>=16422?'#e8b400':color}
-      g.fillRect(x,h/2-mx*s,1,Math.max(1,(mx-mn)*s));
+  g.fillStyle = '#f5f5f4';
+  g.fillRect(0, Math.round(mid - wh * 0.25), w, d);
+  g.fillRect(0, Math.round(mid + wh * 0.25), w, d);
+  g.fillStyle = '#e7e5e4';
+  g.fillRect(0, Math.round(mid), w, d);
+
+  if (from < 0 && to > from) {
+    const zx = Math.max(0, Math.min(w, ((0 - from) / (to - from)) * w));
+    g.fillStyle = 'rgba(245,245,244,0.78)';
+    g.fillRect(0, top, zx, wh);
+    g.fillStyle = '#d6d3d1';
+    g.fillRect(Math.round(zx), top, d, wh);
+  }
+
+  if (T && T.at && to > from) {
+    const G = isMic ? +$('gm').value : 1;
+    const s = isMic ? (wh * 0.46) / 32767 * G : (wh * 0.44) / Math.max(1, T.peak);
+    const step = Math.max(1, Math.round(d));
+    const sp = to - from;
+    for (let x = 0; x < w; x += step) {
+      const a = Math.floor(map(from + (sp * x) / w) * R);
+      const b = Math.max(a + 1, Math.floor(map(from + (sp * (x + step)) / w) * R));
+      if (b < 0 || a >= T.lo.length) continue;
+      let mn = 0, mx = 0;
+      for (let i = Math.max(0, a); i < Math.min(b, T.lo.length); i++) {
+        if (T.lo[i] < mn) mn = T.lo[i];
+        if (T.hi[i] > mx) mx = T.hi[i];
+      }
+      if (isMic) {
+        const q = Math.max(mx, -mn) * G;
+        g.fillStyle = q >= CLIP_RAW ? '#dc2626' : q >= WARN_RAW ? '#eab308' : baseCol;
+      } else {
+        g.fillStyle = baseCol;
+      }
+      const rt = Math.max(top, mid - mx * s);
+      const rb = Math.min(h, mid - mn * s);
+      g.fillRect(x, rt, step, Math.max(d, rb - rt));
+    }
+  } else {
+    g.fillStyle = '#a8a29e';
+    g.font = `${Math.round(12 * d)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(emptyHint, w / 2, mid);
+    g.textAlign = 'left';
+  }
+
+  g.font = `600 ${Math.round(10.5 * d)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  g.textBaseline = 'top';
+  const tw = g.measureText(label).width;
+  g.fillStyle = 'rgba(255,255,255,0.88)';
+  g.fillRect(6 * d, top + 5 * d, tw + 10 * d, 16 * d);
+  g.fillStyle = isMic ? '#1e293b' : '#57534e';
+  g.fillText(label, 11 * d, top + 7.5 * d);
+
+  if (V) {
+    shade(g, w, h, top, from, to);
+    if (end || k !== 1) {
+      const ax = ((av - from) / (to - from)) * w;
+      if (ax >= -2 && ax <= w + 2) {
+        g.save();
+        g.strokeStyle = '#1e293b';
+        g.lineWidth = Math.max(1.5, 2 * d);
+        g.setLineDash([4 * d, 3 * d]);
+        g.beginPath(); g.moveTo(ax, top); g.lineTo(ax, h); g.stroke();
+        g.restore();
+        g.fillStyle = '#1e293b';
+        g.beginPath(); g.moveTo(ax - 5 * d, top); g.lineTo(ax + 5 * d, top); g.lineTo(ax, top + 6 * d); g.closePath(); g.fill();
+      }
+    }
+    const px = Math.round(w / 2);
+    g.fillStyle = '#dc2626';
+    g.fillRect(px - Math.floor(d * 0.5), 0, Math.max(1, Math.round(1.5 * d)), h);
+    if (ruler) {
+      g.beginPath();
+      g.moveTo(px - 5 * d, 0); g.lineTo(px + 5 * d, 0); g.lineTo(px + 5 * d, 4 * d); g.lineTo(px, 10 * d); g.lineTo(px - 5 * d, 4 * d);
+      g.closePath(); g.fill();
     }
   }
-  g.fillStyle='#17222d';g.font=12*d+'px system-ui';g.fillText(label,6*d,14*d);
-  return [g,w,h,d];
 }
-function shade(g,w,h,from,to){
-  const X=t=>(t-from)/(to-from)*w; g.fillStyle='#4a556055';
-  if(cut1>0) g.fillRect(0,0,Math.max(0,X(cut1)),h);
-  if(cut2<V?.dur) g.fillRect(X(cut2),0,Math.max(0,w-X(cut2)),h);
-}
-function draw(){
-  const from=c-span/2,to=c+span/2;
-  for(const [cv,T,map,col,lab] of [[$('cv'),V,v=>v,'#5b6b7a',V&&!V.at?'no video audio (drag to scroll)':'video audio (drag to scroll)'],[$('ce'),A,v=>off+k*v,'#1877a8',end?'mic (drag to fit end)':'mic (drag to shift)']]){
-    const [g,w,h,d]=wave(cv,T,map,col,lab,from,to);
-    shade(g,w,h,from,to);
-    g.fillStyle='#d0342c';g.fillRect(w/2,0,d,h);
-    if(end||k!==1){g.fillStyle='#e08a00';g.fillRect((av-from)/span*w,0,2*d,h)}
+
+function drawOverview(from) {
+  const cv = $('ov');
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(cv.clientWidth * d));
+  const h = Math.max(1, Math.round(cv.clientHeight * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#fafaf9'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e7e5e4'; g.fillRect(0, Math.round(h / 2), w, d);
+  if (!V) {
+    g.fillStyle = '#a8a29e';
+    g.font = `${Math.round(11 * d)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Full timeline overview appears once a video is loaded', w / 2, h / 2);
+    g.textAlign = 'left';
+    return;
   }
-  if(V){const [g,w,h]=wave($('ov'),V,v=>v,'#8a9aa9','',0,V.dur);shade(g,w,h,0,V.dur);g.fillStyle='#d0342c33';g.fillRect(from/V.dur*w,0,Math.max(3,span/V.dur*w),h)}
-}
-const clock=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
-let want=null;
-function seek(t){want=t;if(!vid.seeking&&Math.abs(vid.currentTime-t)>.03)vid.currentTime=t}
-vid.addEventListener('seeked',()=>{if(want!==null&&Math.abs(vid.currentTime-want)>.03)vid.currentTime=want;else want=null});
-function show(){draw();$('tm').textContent=V?clock(c)+' / '+clock(V.dur):''}
-function move(t){if(!V)return;c=Math.max(0,Math.min(V.dur,t));seek(c);show();info();if(playing)resync()}
-function zoom(f,at=c){if(!V)return;const old=span;span=Math.max(.1,Math.min(V.dur,span*f));if(!playing){c=Math.max(0,Math.min(V.dur,at+(c-at)*span/old));seek(c)}show();info()}
-$('zi').onclick=()=>zoom(.5);$('zo').onclick=()=>zoom(2);
-// d: на сколько секунд сместить внешний звук под красной чертой
-function shift(d){
-  if(!V||!A)return;
-  if(!end){off+=d;av=c}
-  else{
-    if(c-av<10) return say('To fit the end, move at least 10 s right of the orange line.',true);
-    const aA=off+k*av, nk=(off+k*c+d-aA)/(c-av);
-    if(Math.abs(nk-1)>.01) return say('Mismatch over 1%: these are probably different sounds.');
-    k=nk;off=aA-k*av;
+  const dur = V.dur;
+  if (V.at) {
+    const mid = h / 2, s = (h * 0.42) / Math.max(1, V.peak), step = Math.max(1, Math.round(d));
+    g.fillStyle = '#a8a29e';
+    for (let x = 0; x < w; x += step) {
+      const a = Math.floor(((dur * x) / w) * R);
+      const b = Math.max(a + 1, Math.floor(((dur * (x + step)) / w) * R));
+      if (b < 0 || a >= V.lo.length) continue;
+      let mn = 0, mx = 0;
+      for (let i = Math.max(0, a); i < Math.min(b, V.lo.length); i++) {
+        if (V.lo[i] < mn) mn = V.lo[i];
+        if (V.hi[i] > mx) mx = V.hi[i];
+      }
+      g.fillRect(x, mid - mx * s, step, Math.max(d, (mx - mn) * s));
+    }
   }
-  show();info();if(playing)resync();
+  shade(g, w, h, 0, 0, dur);
+  const lx = Math.max(0, (from / dur) * w), lw = Math.min(Math.max(4 * d, (span / dur) * w), w - lx);
+  g.fillStyle = 'rgba(234,88,12,0.14)'; g.fillRect(lx, 0, lw, h);
+  g.strokeStyle = 'rgba(234,88,12,0.75)'; g.lineWidth = Math.max(1, d);
+  g.strokeRect(lx + d * 0.5, d * 0.5, Math.max(1, lw - d), h - d);
+  g.fillStyle = '#dc2626'; g.fillRect(Math.round((c / dur) * w), 0, Math.max(1, Math.round(1.5 * d)), h);
 }
-function setMode(e){
-  end=e;$('s1').classList.toggle('on',!e);$('s2').classList.toggle('on',e);show();
+
+function draw() {
+  const from = c - span / 2, to = c + span / 2;
+  wave($('cv'), V, (v) => v, '#94a3b8', V && !V.at ? 'Camera audio (none)' : 'Camera audio · drag to scroll', from, to, false, true, 'Load a video file to inspect camera reference audio');
+  wave($('ce'), A, (v) => off + k * v, '#334155', end ? 'External mic · drag to fit end' : 'External mic · drag to shift', from, to, true, false, 'Load an external microphone recording (WAV, Opus, OGG, MP3)');
+  drawOverview(from);
 }
-$('s1').onclick=()=>{setMode(false);move(av);say(V&&!V.at?'Step 1: drag the lower wave to place your audio.':'Step 1: drag the lower wave until the sounds match at the red line.')};
-$('s2').onclick=()=>{
-  if(!V||!A)return; if(V.dur-av<12) return say('Fit end needs at least 12 s of video after the alignment point. Align at an earlier spot first.',true);
-  setMode(true); move(Math.max(av+10,Math.min(V.dur,(A.dur-off)/k)-span/2-2));
-  say('Step 2: the start is locked (orange line). Drag the lower wave until the sounds match here, or press “Auto align”. No need to confirm.'.replace(V.at?'':', or press “Auto align”',''));
+
+function seek(t) { want = t; if (!vid.seeking && Math.abs(vid.currentTime - t) > 0.03) vid.currentTime = t; }
+vid.addEventListener('seeked', () => { if (want !== null && Math.abs(vid.currentTime - want) > 0.03) vid.currentTime = want; else want = null; });
+function show() {
+  draw();
+  updateReadouts();
+  $('vidClock').textContent = V ? `${clock(c)} / ${clock(V.dur)}` : '0:00.0 / 0:00.0';
+}
+function move(t, announce = true) { if (!V) return; c = Math.max(0, Math.min(V.dur, t)); seek(c); show(); if (announce) info(); if (playing) resync(); }
+function zoom(f, at = c) {
+  if (!V) return;
+  const old = span;
+  span = Math.max(0.1, Math.min(V.dur, span * f));
+  if (!playing) { c = Math.max(0, Math.min(V.dur, at + ((c - at) * span) / old)); seek(c); }
+  show(); info();
+}
+$('zi').onclick = () => zoom(0.5);
+$('zo').onclick = () => zoom(2);
+$('zf').onclick = () => { if (V) zoom(V.dur / Math.max(0.1, span), V.dur / 2); };
+
+function shift(d) {
+  if (!V || !A) return;
+  if (!end) { off += d; av = c; }
+  else {
+    if (c - av < 10) return say('To fit the end, move at least 10 s right of the dashed anchor line.', 'warn');
+    const aA = off + k * av, nk = (off + k * c + d - aA) / (c - av);
+    if (Math.abs(nk - 1) > 0.01) return say('Mismatch over 1%: these are probably different recordings.', 'warn');
+    k = nk; off = aA - k * av;
+  }
+  show(); info(); if (playing) resync();
+}
+function setMode(e) { end = e; $('s1').classList.toggle('on', !e); $('s2').classList.toggle('on', e); show(); }
+$('s1').onclick = () => {
+  setMode(false); move(av, false);
+  say(V && !V.at ? 'Step 1: drag the external mic wave to place your audio.' : 'Step 1: drag the external mic wave until the waveforms match at the red playhead.');
 };
-$('af').onclick=()=>{
-  if(!V||!A)return;
-  const last=Math.min(V.dur,(A.dur-off)/k), W=Math.min(30,(last-av)/2), v=last-W/2-1;
-  if(W<4||v-av<10) return say('Not enough shared audio after the alignment point to fit the end.',true);
-  setMode(true); c=v; seek(c); show(); $('auto').onclick();
+$('s2').onclick = () => {
+  if (!V || !A) return;
+  if (V.dur - av < 12) return say('Fit end needs at least 12 s of video after the alignment point. Align at an earlier spot first.', 'warn');
+  setMode(true);
+  move(Math.max(av + 10, Math.min(V.dur, (A.dur - off) / k) - span / 2 - 2), false);
+  say('Step 2: start is locked at the dashed anchor line. Drag the external mic wave until peaks match here' + (V.at ? ', or click Auto align.' : '.'));
 };
-$('rs').onclick=()=>{const a=off+k*av;k=1;off=a-av;setMode(false);info()};
-document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>shift(-b.dataset.n/1000));
-for(const cv of [$('cv'),$('ce')]){
-  const P=new Map(); let moved=0;
-  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,e.clientX);moved=0};
-  cv.onpointercancel=e=>P.delete(e.pointerId);
-  cv.onpointerup=e=>{if(P.size===1&&moved<4)move(c+(e.offsetX/cv.clientWidth-.5)*span);P.delete(e.pointerId)};
-  cv.onpointermove=e=>{
-    if(!P.has(e.pointerId)||!V)return;
-    const old=P.get(e.pointerId),x=e.clientX; moved+=Math.abs(x-old);
-    if(P.size===2){const o=[...P].find(p=>p[0]!==e.pointerId)[1];moved=99;zoom(Math.max(10,Math.abs(old-o))/Math.max(10,Math.abs(x-o)))}
-    else{const dt=(x-old)/cv.clientWidth*span;if(cv.id==='cv')move(c-dt);else shift(-k*dt)}
-    P.set(e.pointerId,x);
+$('af').onclick = () => {
+  if (!V || !A) return;
+  const last = Math.min(V.dur, (A.dur - off) / k), W = Math.min(30, (last - av) / 2), v = last - W / 2 - 1;
+  if (W < 4 || v - av < 10) return say('Not enough shared audio after the alignment point to fit the end.', 'warn');
+  setMode(true); c = v; seek(c); show(); $('auto').onclick();
+};
+$('rs').onclick = () => { const a = off + k * av; k = 1; off = a - av; setMode(false); info(); };
+document.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => shift(-b.dataset.n / 1000));
+
+for (const cv of [$('cv'), $('ce')]) {
+  const P = new Map(); let moved = 0;
+  cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, e.clientX); moved = 0; };
+  cv.onpointercancel = (e) => P.delete(e.pointerId);
+  cv.onpointerup = (e) => {
+    if (P.size === 1 && moved < 4 && V) {
+      const r = cv.getBoundingClientRect();
+      move(c + ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * span);
+    }
+    P.delete(e.pointerId);
   };
-  cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.002),c+(e.offsetX/cv.clientWidth-.5)*span)},{passive:false});
+  cv.onpointermove = (e) => {
+    if (!P.has(e.pointerId) || !V) return;
+    const old = P.get(e.pointerId), x = e.clientX; moved += Math.abs(x - old);
+    if (P.size === 2) {
+      const o = [...P].find((p) => p[0] !== e.pointerId)[1];
+      moved = 99; zoom(Math.max(10, Math.abs(old - o)) / Math.max(10, Math.abs(x - o)));
+    } else {
+      const dt = ((x - old) / Math.max(1, cv.clientWidth)) * span;
+      if (cv.id === 'cv') move(c - dt); else shift(-k * dt);
+    }
+    P.set(e.pointerId, x);
+  };
+  cv.addEventListener('wheel', (e) => {
+    if (!V) return;
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    zoom(Math.exp(e.deltaY * 0.002), c + ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * span);
+  }, { passive: false });
 }
-$('ov').onpointerdown=$('ov').onpointermove=e=>{if(V&&e.buttons)move(e.offsetX/$('ov').clientWidth*V.dur)};
+const ovMove = (e) => {
+  if (!V || !e.buttons) return;
+  const r = $('ov').getBoundingClientRect();
+  move(((e.clientX - r.left) / Math.max(1, r.width)) * V.dur);
+};
+$('ov').onpointerdown = $('ov').onpointermove = ovMove;
 
-// без перекодирования видео можно начать только с ключевого кадра
+// cutMode: null — по ключевому кадру; 'smart' — перекодировать до следующего ключевого; 'full' — всё
+let cutMode=null;
+const RE={avc:'annexb',hevc:'annexb'};
+async function encoderConfig(){
+  const dc=await V.vt.getDecoderConfig(), codec=await V.vt.getCodec();
+  const st=await V.vt.computePacketStats(200);
+  const cfg={codec:dc.codec,width:dc.codedWidth,height:dc.codedHeight,bitrate:Math.round(Math.max(5e5,st.averageBitrate*1.3)),framerate:Math.round(st.averagePacketRate)||30};
+  if(RE[codec]) cfg[codec]={format:'annexb'};
+  return 'VideoEncoder' in window&&(await VideoEncoder.isConfigSupported(cfg)).supported?cfg:null;
+}
+async function nextKey(t){
+  const sink=new M.EncodedPacketSink(V.vt); let p=await sink.getKeyPacket(t,{verifyKeyPackets:true})??await sink.getFirstPacket();
+  while(p&&p.timestamp<=t+1e-4) p=await sink.getNextKeyPacket(p,{verifyKeyPackets:true});
+  return p;
+}
+function setStart(t,mode,text){
+  cut1=t; cutMode=mode; $('ask').hidden=true; if(mode){c=t;seek(c)} show(); marks(); say(text);
+}
+function ask(t,K,cfg,P){
+  const box=$('ask'), btn=(label,note,fn,off)=>{
+    const d=document.createElement('div'), x=document.createElement('button'); x.textContent=label; x.disabled=!!off; x.onclick=fn;
+    d.append(x,' '+note); box.append(d);
+  };
+  box.textContent=P!==null?`The nearest key frame is ${(t-P).toFixed(2)} s before the line.`
+    :K?`There is no key frame to cut at: the next one is at ${K.timestamp.toFixed(2)} s.`:'There is no other key frame in this video.';
+  const no=!cfg&&' Unavailable: this browser cannot re-encode this video format.';
+  btn('Don’t trim','Keep the beginning.',()=>setStart(0,null,'Start: not trimmed.'));
+  if(P!==null) btn('Cut at the earlier key frame',`No re-encoding: starts at ${P.toFixed(2)} s, ${(t-P).toFixed(2)} s before the line.`,
+    ()=>setStart(P,null,`Start: ${P.toFixed(2)} s (key frame before the line).`));
+  if(K) btn('Re-encode up to the key frame',no||`Re-encodes ${(K.timestamp-t).toFixed(1)} s. Warning: possible artifacts at the joint.`,
+    ()=>setStart(t,'smart',`Start: ${t.toFixed(2)} s, re-encoding up to ${K.timestamp.toFixed(2)} s.`),!cfg);
+  btn('Re-encode the whole video',no||'Same video codec. Warning: slow, some quality loss.',
+    ()=>setStart(t,'full',`Start: ${t.toFixed(2)} s, the whole video will be re-encoded.`),!cfg);
+  box.hidden=false; box.scrollIntoView({block:'nearest'});
+}
 $('t1').onclick=async()=>{
-  if(!V)return; const sink=new M.EncodedPacketSink(V.vt), p=await sink.getKeyPacket(c)??await sink.getFirstPacket();
-  if(p.timestamp>=cut2-.5) return say('Start must be before end.');
-  cut1=Math.max(0,p.timestamp); show(); say(`Start: ${cut1.toFixed(2)} s (nearest keyframe before the line, ${Math.max(0,c-cut1).toFixed(2)} s earlier).`);
+  if(!V)return; $('ask').hidden=true;
+  const t0=c, sink=new M.EncodedPacketSink(V.vt), first=await V.vt.getFirstTimestamp(), p=await sink.getKeyPacket(t0)??await sink.getFirstPacket();
+  if(t0>=cut2-.5) return say('Start must be before end.');
+  const early=p.timestamp>first+1e-3; // есть ли ключевой кадр, по которому что-то обрежется
+  if(t0-first<.1||(early&&t0-p.timestamp<=1))
+    return setStart(Math.max(0,p.timestamp),null,`Start: ${Math.max(0,p.timestamp).toFixed(2)} s (nearest keyframe before the line, ${Math.max(0,t0-p.timestamp).toFixed(2)} s earlier).`);
+  // обрезать по ключевому кадру нечего: берём точное время кадра под линией
+  const can=await V.vt.canDecode(), f=can?await new M.VideoSampleSink(V.vt).getSample(t0):null, t=f?f.timestamp:t0; f?.close();
+  setStart(0,null,'Choose how to trim the start (below).');
+  ask(t,await nextKey(t),can?await encoderConfig():null,early?p.timestamp:null);
 };
-// с B-кадрами пакеты идут не в порядке показа: берём префикс потока, в котором нет дыр по времени
-async function endOf(t){
-  const sink=new M.EncodedPacketSink(V.vt), o={metadataOnly:true}, L=[];
-  for(let p=await sink.getKeyPacket(Math.max(0,t-1),o)??await sink.getFirstPacket(o);p&&p.timestamp<t+2;p=await sink.getNextPacket(p,o)) L.push(p);
-  // ключевой кадр мог быть открытым GOP: кадры перед ним по времени идут после него в потоке
-  let last=0,max=-Infinity,limit=t-1e-4;
-  for(;;){
-    let n=last; L.forEach((p,i)=>{if(i>n&&p.timestamp<limit)n=i});
-    if(n===last&&max>-Infinity)break;
-    last=n; max=-Infinity; let end=0;
-    for(let i=0;i<=last;i++){max=Math.max(max,L[i].timestamp);end=Math.max(end,L[i].timestamp+L[i].duration)}
-    limit=max+1e-4; L.end=end;
+async function endOf(t) {
+  const sink = new M.EncodedPacketSink(V.vt), o = { metadataOnly: true }, L = [];
+  for (let p = (await sink.getKeyPacket(Math.max(0, t - 1), o)) ?? (await sink.getFirstPacket(o)); p && p.timestamp < t + 2; p = await sink.getNextPacket(p, o)) L.push(p);
+  let last = 0, max = -Infinity, limit = t - 1e-4, endT = L[0] ? L[0].timestamp + L[0].duration : t;
+  for (;;) {
+    let n = last; L.forEach((p, i) => { if (i > n && p.timestamp < limit) n = i; });
+    if (n === last && max > -Infinity) break;
+    last = n; max = -Infinity; let eT = 0;
+    for (let i = 0; i <= last; i++) { max = Math.max(max, L[i].timestamp); eT = Math.max(eT, L[i].timestamp + L[i].duration); }
+    limit = max + 1e-4; endT = eT;
   }
-  return {seq:L[last].sequenceNumber,time:L.end};
+  return { seq: L[last].sequenceNumber, time: endT };
 }
-$('t2').onclick=async()=>{
-  if(!V)return; const t=c; if(t<=cut1+.5)return say('End must be after start.');
-  cut2=(await endOf(t)).time; show();
-  const d=Math.round((cut2-t)*1000);
-  say(`End: ${cut2.toFixed(2)} s`+(d>1?` (${d} ms after the line: nearest point where video can be cut without re-encoding).`:'.'));
+$('t2').onclick = async () => {
+  if (!V) return; const t = c;
+  if (t <= cut1 + 0.5) return say('Trim end must be after trim start.', 'warn');
+  cut2 = (await endOf(t)).time; show(); marks();
+  const d = Math.round((cut2 - t) * 1000);
+  say(`Trim end: ${cut2.toFixed(2)} s` + (d > 1 ? ` (${d} ms after playhead for lossless packet cut).` : '.'));
 };
-$('t0').onclick=()=>{cut1=0;cut2=Infinity;show();info()};
+$('t0').onclick = () => { cut1 = 0; cut2 = Infinity; cutMode = null; $('ask').hidden = true; show(); marks(); info(); };
 
-function audioInit(){
-  if(ac)return; ac=new AudioContext(); gv=ac.createGain(); ga=ac.createGain();
-  gm=ac.createGain();
-  ac.createMediaElementSource(vid).connect(gv); gv.connect(gm); ga.connect(gm); gm.connect(ac.destination); vid.muted=false; volumes();
+function audioInit() {
+  if (ac) return;
+  ac = new AudioContext(); gv = ac.createGain(); ga = ac.createGain(); gm = ac.createGain();
+  ac.createMediaElementSource(vid).connect(gv); gv.connect(gm); ga.connect(gm); gm.connect(ac.destination);
+  vid.muted = false; volumes(); meterInit();
 }
-function volumes(){if(gv){gm.gain.value=+$('gm').value;gv.gain.value=muted.gv?0:+$('gv').value;ga.gain.value=muted.ga?0:+$('ga').value}}
-const muted={gv:false,ga:false};
-for(const [b,id] of [['mv','gv'],['ma','ga']]) $(b).onclick=()=>{muted[id]=!muted[id];$(b).classList.toggle('on',muted[id]);volumes()};
-$('gv').oninput=$('ga').oninput=volumes;
-$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
-vid.onclick=()=>$('play').onclick();
-// пробел: играть или пауза, где бы ни был фокус
-addEventListener('keydown',e=>{if(e.code!=='Space'||e.target.tagName==='SELECT'||e.target.type==='number')return;e.preventDefault();if(!e.repeat)$('play').onclick()});
-addEventListener('keyup',e=>{if(e.code==='Space'&&e.target.tagName!=='SELECT')e.preventDefault()});
-$('gm').oninput=()=>{volumes();$('db').textContent=(20*Math.log10(+$('gm').value)).toFixed(1)+' dB';show()};
-// --- скорость (Rubber Band, GPL v2) ---
-const RB='https://cdn.jsdelivr.net/npm/rubberband-wasm@3.3.0/dist/';
-let prev=false;
-// опции Rubber Band: R3 настроек атак не имеет
-const engineOptions=()=>65536|($('eng').value==='3'?536870912:+$('r2t').value|+$('r2d').value|+$('r2w').value|($('r2p').checked?8192:0));
-const tick0=()=>new Promise(r=>setTimeout(r));
-function progress(label,q){
-  const b=document.createElement('progress'); b.max=100; b.value=q;
-  say(`${label} ${Math.round(q)}%`); $('st').append(b);
+// bus -> ga: monitoring; bus -> mg (master gain) -> meter: the level that goes into the saved file
+function meterInit() {
+  bus = ac.createGain(); mg = ac.createGain(); bus.connect(ga); bus.connect(mg);
+  mg.channelCount = 2; mg.channelCountMode = 'explicit';
+  const split = ac.createChannelSplitter(2); mg.connect(split); volumes();
+  const buf = new Float32Array(2048), rows = [...document.querySelectorAll('.lm-row')].map((row, i) => {
+    const an = ac.createAnalyser(); an.fftSize = buf.length; split.connect(an, i);
+    return { an, fill: row.children[0], peak: row.children[1], lv: -60, pk: -60, until: 0 };
+  });
+  const pos = (db) => Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+  let last = performance.now(), clipUntil = 0;
+  const frame = (now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+    for (const r of rows) {
+      r.an.getFloatTimeDomainData(buf);
+      let m = 0; for (let i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i]));
+      const db = m > 0 ? 20 * Math.log10(m) : -60;
+      r.lv = Math.max(db, r.lv - 30 * dt, -60);          // instant attack, 30 dB/s release
+      if (db >= r.pk) { r.pk = db; r.until = now + 1000; } // peak holds for 1 s
+      else if (now > r.until) r.pk = Math.max(-60, r.pk - 30 * dt);
+      if (m >= 1) clipUntil = now + 3000;
+      r.fill.style.clipPath = `inset(0 ${100 - pos(r.lv)}% 0 0)`;
+      r.peak.style.left = pos(r.pk) + '%'; r.peak.style.opacity = r.pk > -60 ? 1 : 0;
+      r.peak.style.background = r.pk >= -3 ? '#dc2626' : r.pk >= -12 ? '#eab308' : '#16a34a';
+    }
+    $('lm').classList.toggle('clip', now < clipUntil);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
-// на время обработки управление заблокировано, чтобы настройки не менялись на ходу
-function lock(v){busy=v;for(const e of document.body.children) if(e.id!=='st') e.inert=v}
-const speed=()=>+$('spd').value;
-$('spd').oninput=()=>{$('spv').textContent='×'+speed().toFixed(2);if(prev)stop()};
-$('sp1').onclick=()=>{$('spd').value=1;$('spd').oninput()};
-for(const id of ['eng','r2t','r2d','r2w','r2p']) $(id).addEventListener('change',()=>{if(prev)stop();$('r2o').hidden=$('eng').value!=='2'});
-$('r2o').hidden=true;
-// звук микрофона на отрезке [a,b] секунд; где записи нет, тишина
-async function mic(a,b){
-  let seen=0;
-  let ch=null,sr=0;
-  for await(const x of new M.AudioSampleSink(A.at).samples(Math.max(0,a),b)){
-    if(!ch){sr=x.sampleRate;ch=Array.from({length:x.numberOfChannels},()=>new Float32Array(Math.round((b-a)*sr)))}
-    const at=Math.round((x.timestamp-a)*sr), skip=Math.max(0,-at), len=Math.min(x.numberOfFrames-skip,ch[0].length-at-skip);
-    if(len>0) ch.forEach((d,i)=>x.copyTo(d.subarray(at+skip,at+skip+len),{planeIndex:i,format:'f32-planar',frameOffset:skip,frameCount:len}));
-    const q=100*(x.timestamp-a)/(b-a); x.close();
-    if(++seen%200===0){progress('Reading audio…',Math.max(0,Math.min(100,q)));await tick0()}
+function volumes() {
+  $('gvPct').textContent = Math.round((muted.gv ? 0 : +$('gv').value) * 100) + '%';
+  $('gaPct').textContent = Math.round((muted.ga ? 0 : +$('ga').value) * 100) + '%';
+  if (gv) {
+    gm.gain.value = +$('gm').value;
+    if (mg) mg.gain.value = +$('gm').value;
+    gv.gain.value = prev || applied ? 0 : muted.gv ? 0 : +$('gv').value;
+    ga.gain.value = muted.ga ? 0 : +$('ga').value;
   }
-  if(!ch) throw Error('no audio in this range');
-  return {ch,sr};
 }
-// Rubber Band работает в отдельном потоке, чтобы страница не замирала
-// офлайн-режим: проход изучения, затем обработка; ratio = новая длительность / старая
-function stretchWorker(RB){
-  onmessage=async({data:{ch,sr,ratio,options}})=>{
-    try{
-      importScripts(RB+'index.umd.min.js');
-      const {RubberBandInterface}=self.rubberband;
-      const R=await RubberBandInterface.initialize(await WebAssembly.compile(await (await fetch(RB+'rubberband.wasm')).arrayBuffer()));
-      const C=ch.length, N=ch[0].length, B=4096, out=Math.round(N*ratio);
-      const st=R.rubberband_new(sr,C,options,ratio,1);
-      const arr=R.malloc(C*4), buf=ch.map((_,i)=>{const q=R.malloc(B*4);R.memWritePtr(arr+i*4,q);return q});
-      const res=ch.map(()=>new Float32Array(out)); let n=0, done=-1;
-      const pull=()=>{for(let av;(av=R.rubberband_available(st))>0;){
-        const got=R.rubberband_retrieve(st,arr,Math.min(av,B)), take=Math.max(0,Math.min(got,out-n));
-        if(take) buf.forEach((q,i)=>res[i].set(R.memReadF32(q,take),n));
-        n+=take;
-      }};
-      R.rubberband_set_expected_input_duration(st,N); R.rubberband_set_max_process_size(st,B);
-      for(const pass of [0,1]) for(let i=0;i<N;i+=B){
-        const len=Math.min(B,N-i), last=i+len>=N?1:0;
-        ch.forEach((d,j)=>R.memWrite(buf[j],d.subarray(i,i+len)));
-        if(pass){R.rubberband_process(st,arr,len,last);pull()} else R.rubberband_study(st,arr,len,last);
-        const q=Math.floor(50*(pass+(i+len)/N)); if(q!==done) postMessage({q:done=q});
+for (const [b, id] of [['mv', 'gv'], ['ma', 'ga']]) {
+  $(b).onclick = () => {
+    muted[id] = !muted[id];
+    $(b).classList.toggle('on', muted[id]);
+    $(b).textContent = muted[id] ? 'Off' : 'Mute';
+    volumes();
+  };
+}
+$('gv').oninput = $('ga').oninput = volumes;
+$('gm').oninput = () => { volumes(); show(); ready(); };
+$('g0').onclick = () => { $('gm').value = 1; $('gm').oninput(); };
+$('spd').oninput = () => { $('spv').textContent = '×' + (+$('spd').value).toFixed(2); if (prev || applied) stop(); unapply(); updateReadouts(); ready(); };
+$('sp1').onclick = () => { $('spd').value = 1; $('spd').oninput(); };
+for (const id of ['eng', 'r2t', 'r2d', 'r2w', 'r2p']) {
+  $(id).addEventListener('change', () => { if (prev || applied) stop(); unapply(); $('r2o').hidden = $('eng').value !== '2'; });
+}
+vid.onclick = () => togglePlay();
+$('ovPlay').onclick = () => togglePlay();
+// Space is always play/stop, wherever the focus is (only real text fields keep it)
+const spaceKey = (e) => e.code === 'Space' && !e.target.matches('textarea, input[type=text], input[type=search]');
+addEventListener('keydown', (e) => {
+  if (!spaceKey(e)) return;
+  e.preventDefault(); e.stopPropagation(); if (!e.repeat) togglePlay();
+}, true);
+addEventListener('keyup', (e) => { if (spaceKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+const engineOptions = () => 65536 | ($('eng').value === '3' ? 536870912 : +$('r2t').value | +$('r2d').value | +$('r2w').value | ($('r2p').checked ? 8192 : 0));
+const tick0 = () => new Promise((r) => setTimeout(r, 0));
+const speed = () => +$('spd').value;
+function lock(v) { busy = v; $('main').inert = v; }
+
+async function mic(a, b) {
+  let seen = 0, ch = null, sr = 0;
+  for await (const x of new M.AudioSampleSink(A.at).samples(Math.max(0, a), b)) {
+    if (!ch) { sr = x.sampleRate; ch = Array.from({ length: x.numberOfChannels }, () => new Float32Array(Math.round((b - a) * sr))); }
+    const at = Math.round((x.timestamp - a) * sr), skip = Math.max(0, -at), len = Math.min(x.numberOfFrames - skip, ch[0].length - at - skip);
+    if (len > 0) ch.forEach((d, i) => x.copyTo(d.subarray(at + skip, at + skip + len), { planeIndex: i, format: 'f32-planar', frameOffset: skip, frameCount: len }));
+    const q = (100 * (x.timestamp - a)) / (b - a); x.close();
+    if (++seen % 200 === 0) { say('Reading audio…', 'neutral', Math.max(0, Math.min(100, q))); await tick0(); }
+  }
+  if (!ch) throw Error('no audio in this range');
+  return { ch, sr };
+}
+
+function stretchWorker(RB) {
+  onmessage = async ({ data: { ch, sr, ratio, options } }) => {
+    try {
+      importScripts(RB + 'index.umd.min.js');
+      const { RubberBandInterface } = self.rubberband;
+      const R = await RubberBandInterface.initialize(await WebAssembly.compile(await (await fetch(RB + 'rubberband.wasm')).arrayBuffer()));
+      const C = ch.length, N = ch[0].length, B = 4096, out = Math.round(N * ratio);
+      const st = R.rubberband_new(sr, C, options, ratio, 1);
+      const arr = R.malloc(C * 4), buf = ch.map((_, i) => { const q = R.malloc(B * 4); R.memWritePtr(arr + i * 4, q); return q; });
+      const res = ch.map(() => new Float32Array(out)); let n = 0, done = -1;
+      const pull = () => {
+        for (let av; (av = R.rubberband_available(st)) > 0;) {
+          const got = R.rubberband_retrieve(st, arr, Math.min(av, B)), take = Math.max(0, Math.min(got, out - n));
+          if (take) buf.forEach((q, i) => res[i].set(R.memReadF32(q, take), n));
+          n += take;
+        }
+      };
+      R.rubberband_set_expected_input_duration(st, N); R.rubberband_set_max_process_size(st, B);
+      for (const pass of [0, 1]) for (let i = 0; i < N; i += B) {
+        const len = Math.min(B, N - i), last = i + len >= N ? 1 : 0;
+        ch.forEach((d, j) => R.memWrite(buf[j], d.subarray(i, i + len)));
+        if (pass) { R.rubberband_process(st, arr, len, last); pull(); } else R.rubberband_study(st, arr, len, last);
+        const f = (i + len) / N, q = Math.floor(options & 536870912 ? (pass ? 100 * f : 0) : 50 * (pass + f)); // R3: the study pass is near-instant if (q !== done) postMessage({ q: (done = q) });
       }
       pull();
-      postMessage({res},res.map(x=>x.buffer));
-    }catch(e){postMessage({error:String(e.message||e)})}
+      postMessage({ res }, res.map((x) => x.buffer));
+    } catch (e) { postMessage({ error: String(e.message || e) }); }
   };
 }
-async function stretch({ch,sr},ratio){
-  const url=URL.createObjectURL(new Blob([`(${stretchWorker})(${JSON.stringify(RB)})`],{type:'text/javascript'}));
-  const w=new Worker(url); // обычный, не модульный: модульный из blob не запускается у страницы из файла
-  progress('Loading Rubber Band…',0);
-  try{
-    return await new Promise((ok,fail)=>{
-      w.onerror=e=>fail(Error(e.message||'cannot start the worker'));
-      w.onmessage=({data})=>{
-        if(data.error) fail(Error(data.error)); else if(data.res) ok({ch:data.res,sr});
-        else progress('Changing speed…',data.q);
+
+async function stretch({ ch, sr }, ratio) {
+  const url = URL.createObjectURL(new Blob([`(${stretchWorker})(${JSON.stringify(RB)})`], { type: 'text/javascript' }));
+  const w = new Worker(url);
+  say('Loading Rubber Band…', 'neutral', 0);
+  try {
+    return await new Promise((ok, fail) => {
+      w.onerror = (e) => fail(Error(e.message || 'cannot start the worker'));
+      w.onmessage = ({ data }) => {
+        if (data.error) fail(Error(data.error));
+        else if (data.res) ok({ ch: data.res, sr });
+        else say('Changing speed…', 'neutral', data.q);
       };
-      w.postMessage({ch,sr,ratio,options:engineOptions()},ch.map(x=>x.buffer));
+      w.postMessage({ ch, sr, ratio, options: engineOptions() }, ch.map((x) => x.buffer));
     });
-  }finally{w.terminate();URL.revokeObjectURL(url)}
+  } finally { w.terminate(); URL.revokeObjectURL(url); }
 }
-$('pv').onclick=async()=>{
-  if(!V||!A||busy)return; if(playing)stop();
+
+$('pv').onclick = async () => {
+  if (!V || !A || busy) return;
+  if (playing) stop();
   audioInit(); ac.resume(); lock(true);
-  try{
-    const S=speed(), from=Math.max(cut1,Math.min(c,Math.min(cut2,V.dur)-1)), a=off+k*from, b=Math.min(a+(+$('pvs').value>=1?+$('pvs').value:($('pvs').value=10))*S,off+k*Math.min(cut2,V.dur));
-    progress('Preparing preview…',0);
-    let r=await mic(a,b); if(S!==1) r=await stretch(r,1/S);
-    const buffer=ac.createBuffer(r.ch.length,r.ch[0].length,r.sr); r.ch.forEach((d,i)=>buffer.copyToChannel(d,i));
-    seek(from); await new Promise(ok=>setTimeout(ok,200));
-    lock(false); vid.playbackRate=S/k; prev=playing=true; gv.gain.value=0;
+  try {
+    const S = speed(), from = Math.max(cut1, Math.min(c, Math.min(cut2, V.dur) - 1));
+    const pvs = +$('pvs').value >= 1 ? +$('pvs').value : ($('pvs').value = 10);
+    const a = off + k * from, b = Math.min(a + pvs * S, off + k * Math.min(cut2, V.dur));
+    say('Preparing preview…', 'neutral', 0);
+    let r = await mic(a, b); if (S !== 1) r = await stretch(r, 1 / S);
+    const buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
+    r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    seek(from); await new Promise((ok) => setTimeout(ok, 200));
+    lock(false); vid.playbackRate = S / k; prev = playing = true; gv.gain.value = 0;
     await vid.play();
-    const node=ac.createBufferSource(); node.buffer=buffer; node.connect(ga); node.start(); nodes.push(node);
-    node.onended=()=>{if(prev&&nodes.includes(node))stop()};
-    $('play').textContent='❚❚ Stop';
-    say(`Preview: ×${S.toFixed(2)}${S===1?'':', R'+$('eng').value}.`);
-    const tick=()=>{if(!prev)return;if(!vid.seeking){c=vid.currentTime;show()}requestAnimationFrame(tick)};tick();
-  }catch(e){stop();say('Preview failed: '+e.message,true)}
+    const node = ac.createBufferSource(); node.buffer = buffer; node.connect(bus); node.start(); nodes.push(node);
+    node.onended = () => { if (prev && nodes.includes(node)) stop(); };
+    setPlayBtn(true, 'stop');
+    say(`Previewing ×${S.toFixed(2)}${S === 1 ? '' : ' with R' + $('eng').value}.`);
+    const tick = () => { if (!prev) return; if (!vid.seeking) { c = vid.currentTime; show(); } requestAnimationFrame(tick); };
+    tick();
+  } catch (e) { stop(); say('Preview failed: ' + e.message, 'warn'); }
   lock(false);
 };
 
-function silence(){token++;nodes.forEach(n=>n.stop());nodes=[];ref=null}
-// внешний звук подаётся кусками, привязанными к часам видео
-async function feed(){
-  silence(); const my=token; if(!A||vid.paused)return;
-  const t0=ac.currentTime+.15, a0=off+k*(vid.currentTime+.15); ref={t0,a0};
-  for await(const s of new M.AudioSampleSink(A.at).samples(Math.max(0,a0-.1))){
-    if(my!==token){s.close();return}
-    const n=ac.createBufferSource(); n.buffer=s.toAudioBuffer(); n.playbackRate.value=k; n.connect(ga);
-    const when=t0+(s.timestamp-a0)/k; s.close();
-    const late=ac.currentTime-when;
-    if(late<n.buffer.duration){n.start(Math.max(when,ac.currentTime),Math.max(0,late)*k);nodes.push(n);n.onended=()=>nodes=nodes.filter(x=>x!==n)}
-    while(my===token&&when-ac.currentTime>1.5) await new Promise(r=>setTimeout(r,200));
+const applyKey = () => V && [off, k, cut1, Math.min(cut2, V.dur), speed(), engineOptions()].join();
+function unapply() { if (!applied) return; applied = null; vid.playbackRate = 1; volumes(); }
+$('apl').onclick = async () => {
+  if (!V || !A || busy) return;
+  stop(); unapply(); $('apl').blur();
+  audioInit(); ac.resume(); lock(true);
+  try {
+    const S = speed(), key = applyKey(), a = off + k * cut1, b = off + k * Math.min(cut2, V.dur);
+    say('Reading audio…', 'neutral', 0);
+    const r = await stretch(await mic(a, b), 1 / S);
+    const buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
+    r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    applied = { buffer, S, a, key };
+    volumes(); show();
+    say(`×${S.toFixed(2)} applied to the whole clip. Press Play to listen; ×1 returns the original track.`, 'success');
+  } catch (e) { say('Apply failed: ' + e.message, 'warn'); }
+  lock(false);
+};
+
+function silence() { token++; nodes.forEach((n) => { try { n.stop(); } catch {} }); nodes = []; ref = null; }
+async function feed() {
+  silence(); const my = token; if (!A || vid.paused) return;
+  if (applied && applied.key !== applyKey()) { unapply(); show(); say('Sync, trim or speed settings changed. Press Apply again.', 'warn'); }
+  if (applied) {
+    const { buffer, S, a } = applied, t0 = ac.currentTime + 0.15, a0 = off + k * vid.currentTime + S * 0.15;
+    const pos = (a0 - a) / S, n = ac.createBufferSource();
+    vid.playbackRate = S / k; ref = { t0, a0, r: S }; n.buffer = buffer; n.connect(bus);
+    if (pos < buffer.duration) { n.start(t0 + Math.max(0, -pos), Math.max(0, pos)); nodes.push(n); }
+    return;
+  }
+  vid.playbackRate = 1;
+  const t0 = ac.currentTime + 0.15, a0 = off + k * (vid.currentTime + 0.15); ref = { t0, a0, r: k };
+  for await (const s of new M.AudioSampleSink(A.at).samples(Math.max(0, a0 - 0.1))) {
+    if (my !== token) { s.close(); return; }
+    const n = ac.createBufferSource(); n.buffer = s.toAudioBuffer(); n.playbackRate.value = k; n.connect(bus);
+    const when = t0 + (s.timestamp - a0) / k; s.close();
+    const late = ac.currentTime - when;
+    if (late < n.buffer.duration) {
+      n.start(Math.max(when, ac.currentTime), Math.max(0, late) * k);
+      nodes.push(n); n.onended = () => (nodes = nodes.filter((x) => x !== n));
+    }
+    while (my === token && when - ac.currentTime > 1.5) await new Promise((r) => setTimeout(r, 200));
   }
 }
-let timer=0;
-function resync(){if(prev)return stop();silence();clearTimeout(timer);timer=setTimeout(()=>{if(playing&&!vid.seeking)feed();else if(playing)resync()},120)}
-function stop(){if(prev){prev=false;vid.playbackRate=1;volumes()}playing=false;silence();vid.pause();$('play').textContent='▶ Play';$('play').classList.remove('fade')}
-$('play').onclick=()=>{
-  if(busy)return; if(playing)return stop(); if(!V)return;
-  audioInit(); ac.resume(); playing=true; $('play').textContent='Loading…';
-  if(c<cut1||c>=Math.min(cut2,V.dur)-.1)c=cut1; seek(c);
-  const was=c;
-  setTimeout(()=>{if(playing&&Math.abs(vid.currentTime-was)<.2) say(`Player stalled: video ${vid.readyState}/${vid.networkState}, seeking ${vid.seeking}, audio ${ac.state}, position ${vid.currentTime.toFixed(1)} of ${vid.duration}. Please send this line.`)},3000);
-  vid.play().then(()=>{
-    if(!playing)return; $('play').textContent='❚❚ Pause'; $('play').classList.add('fade'); want=null;
+function resync() {
+  if (prev) return stop();
+  silence(); clearTimeout(timer);
+  timer = setTimeout(() => { if (playing && !vid.seeking) feed(); else if (playing) resync(); }, 120);
+}
+const PLAY_ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+const PAUSE_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+function setPlayBtn(isPlaying, mode = 'play') {
+  const b = $('ovPlay');
+  b.innerHTML = isPlaying ? PAUSE_ICON : PLAY_ICON;
+  b.classList.toggle('fade', isPlaying);
+  b.title = isPlaying ? (mode === 'stop' ? 'Stop preview' : 'Pause (Space)') : mode === 'loading' ? 'Loading…' : 'Play (Space)';
+  $('screen').classList.toggle('playing', isPlaying);
+}
+function stop() {
+  if (prev) { prev = false; volumes(); }
+  playing = false; silence(); vid.pause(); vid.playbackRate = 1;
+  setPlayBtn(false);
+}
+function togglePlay() {
+  if (busy) return; if (playing) return stop(); if (!V) return;
+  audioInit(); ac.resume(); playing = true; setPlayBtn(false, 'loading');
+  if (c < cut1 || c >= Math.min(cut2, V.dur) - 0.1) c = cut1; seek(c);
+  const was = c;
+  setTimeout(() => {
+    if (playing && Math.abs(vid.currentTime - was) < 0.2) {
+      say(`Player stalled at ${vid.currentTime.toFixed(1)} s of ${vid.duration.toFixed(1)} s (readyState ${vid.readyState}). Try clicking Play again.`, 'warn');
+    }
+  }, 3000);
+  vid.play().then(() => {
+    if (!playing) return;
+    setPlayBtn(true); want = null;
     resync();
-    const tick=()=>{
-      if(!playing)return; if(vid.ended||vid.currentTime>=cut2)return stop();
-      if(!vid.seeking){c=vid.currentTime;show()}
-      if(ref&&!vid.seeking&&ac.currentTime>ref.t0+.5&&Math.abs(ref.a0+(ac.currentTime-ref.t0)*k-(off+k*vid.currentTime))>.08)feed();
+    const tick = () => {
+      if (!playing) return; if (vid.ended || vid.currentTime >= cut2) return stop();
+      if (!vid.seeking) { c = vid.currentTime; show(); }
+      if (ref && !vid.seeking && ac.currentTime > ref.t0 + 0.5 && Math.abs(ref.a0 + (ac.currentTime - ref.t0) * ref.r - (off + k * vid.currentTime)) > 0.08) feed();
       requestAnimationFrame(tick);
-    };tick();
-  }).catch(e=>{if(e.name==='AbortError')return;stop();say('Cannot play: '+e.message)});
-};
+    };
+    tick();
+  }).catch((e) => { if (e.name === 'AbortError') return; stop(); say('Cannot play: ' + e.message, 'warn'); });
+}
 
-// признак для сравнения: скачки громкости с шагом 1 мс
-function onsets(T){
-  const n=Math.floor(T.hi.length/4), f=new Float32Array(n); let prev=0,sm=0;
-  for(let i=0;i<n;i++){let m=0;for(let j=4*i;j<4*i+4;j++)m=Math.max(m,T.hi[j],-T.lo[j]);sm+=(Math.sqrt(m/T.peak)-sm)*.3;f[i]=Math.max(0,sm-prev);prev=sm}
+function onsets(T) {
+  const n = Math.floor(T.hi.length / 4), f = new Float32Array(n); let pr = 0, sm = 0;
+  for (let i = 0; i < n; i++) {
+    let m = 0; for (let j = 4 * i; j < 4 * i + 4; j++) m = Math.max(m, T.hi[j], -T.lo[j]);
+    sm += (Math.sqrt(m / Math.max(1, T.peak)) - sm) * 0.3; f[i] = Math.max(0, sm - pr); pr = sm;
+  }
   return f;
 }
-function fft(re,im,sign){
-  const n=re.length;
-  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j|=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
-  for(let L=2;L<=n;L*=2){const a=sign*2*Math.PI/L;
-    for(let j=0;j<L/2;j++){const wr=Math.cos(a*j),wi=Math.sin(a*j);
-      for(let i=j;i<n;i+=L){const q=i+L/2,x=re[q]*wr-im[q]*wi,y=re[q]*wi+im[q]*wr;re[q]=re[i]-x;im[q]=im[i]-y;re[i]+=x;im[i]+=y}}}
-}
-// во сколько раз главный пик выше следующего (дальше 100 мс от него)
-function ratio(a,i0,best){let s=0;for(let i=0;i<a.length;i++)if(Math.abs(i-i0)>100&&a[i]>s)s=a[i];return best>1e-9?best/(s||1e-12):0}
-const SURE=1.3;
-// нормированная корреляция: лучший лаг для куска t около p, ±R мс
-function near(t,e,p,R){
-  let best=0,lag=null,tt=0; const all=[]; for(const x of t) tt+=x*x;
-  for(let L=p-R;L<=p+R;L++){let q=0,ee=0;for(let i=0;i<t.length;i++){const y=e[L+i]||0;q+=t[i]*y;ee+=y*y}
-    const r=ee?q/Math.sqrt(tt*ee):0; all.push(r); if(r>best){best=r;lag=L}}
-  near.ratio=ratio(all,lag-(p-R),best);
-  return best<.15?null:lag;
-}
-// уточнение по 6 с вокруг v (с): на коротком окне расхождение темпа не смазывает пик
-function refine(all,e,v,off0){
-  const from=Math.max(0,Math.floor(v*1000)-3000), p=Math.round(from+off0*1000), L=near(all.slice(from,from+6000),e,p,60);
-  return L===null?off0:(L-from)/1000;
-}
-$('auto').onclick=()=>{
-  if(!V||!A)return; stop(); say('Searching…'); $('auto').classList.add('press'); setTimeout(()=>$('auto').classList.remove('press'),400);
-  setTimeout(()=>{
-    const e=onsets(A), all=onsets(V);
-    if(end){
-      // грубо: 30 с вокруг черты, ±3 с от ожидаемого места
-      const from=Math.max(0,Math.floor((c-15)*1000)), t=all.slice(from,from+30000), p=Math.round((off+k*from/1000)*1000);
-      const lag=near(t,e,p,3000);
-      if(lag===null||near.ratio<SURE) return say('Auto align FAILED: no reliable match here. Nothing was changed; align manually.',true);
-      const v=c, coarse=off+k*v+(lag-p)/1000-v, aA=off+k*av, nk=(v+refine(all,e,v,coarse)-aA)/(v-av);
-      if(v-av<10||Math.abs(nk-1)>.01) return say('Auto align FAILED. Nothing was changed; move further from the start or align manually.',true);
-      k=nk;off=aA-k*av;show();info();
-    }else{
-      const t=all.slice(0,30000);
-      let N=1;while(N<t.length+e.length)N*=2;
-      const a=new Float64Array(N),ai=new Float64Array(N),b=new Float64Array(N),bi=new Float64Array(N);
-      a.set(e);b.set(t);fft(a,ai,-1);fft(b,bi,-1);
-      for(let i=0;i<N;i++){const x=a[i]*b[i]+ai[i]*bi[i],y=ai[i]*b[i]-a[i]*bi[i];a[i]=x;ai[i]=y}
-      fft(a,ai,1);
-      let best=-1,lag=0;
-      const cc=[],L0=-Math.floor(t.length/2);
-      for(let L=L0;L<e.length-t.length/2;L++){const v=a[(L+N)%N];cc.push(v);if(v>best){best=v;lag=L}}
-      if(!t.some(x=>x>0)||ratio(cc,lag-L0,best)<SURE) return say('Auto align FAILED: no reliable match (different recordings, a repetitive beat, or too much noise). Nothing was changed; align manually.',true);
-      k=1;av=c<V.dur/2?c:Math.min(30,V.dur/2);off=refine(all,e,av,lag/1000);show();info();
+function fft(re, im, sign) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j |= b;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let L = 2; L <= n; L *= 2) {
+    const a = (sign * 2 * Math.PI) / L;
+    for (let j = 0; j < L / 2; j++) {
+      const wr = Math.cos(a * j), wi = Math.sin(a * j);
+      for (let i = j; i < n; i += L) {
+        const q = i + L / 2, x = re[q] * wr - im[q] * wi, y = re[q] * wi + im[q] * wr;
+        re[q] = re[i] - x; im[q] = im[i] - y; re[i] += x; im[i] += y;
+      }
     }
-    say($('st').textContent+' Check by ear.');
-  },50);
+  }
+}
+function ratio(a, i0, best) {
+  let s = 0; for (let i = 0; i < a.length; i++) if (Math.abs(i - i0) > 100 && a[i] > s) s = a[i];
+  return best > 1e-9 ? best / (s || 1e-12) : 0;
+}
+function near(t, e, p, radius) {
+  let best = 0, lag = null, tt = 0; const all = []; for (const x of t) tt += x * x;
+  for (let L = p - radius; L <= p + radius; L++) {
+    let q = 0, ee = 0; for (let i = 0; i < t.length; i++) { const y = e[L + i] || 0; q += t[i] * y; ee += y * y; }
+    const r = ee && tt ? q / Math.sqrt(tt * ee) : 0; all.push(r); if (r > best) { best = r; lag = L; }
+  }
+  near.ratio = ratio(all, lag - (p - radius), best);
+  return best < 0.15 ? null : lag;
+}
+function refine(all, e, v, off0) {
+  const from = Math.max(0, Math.floor(v * 1000) - 3000), p = Math.round(from + off0 * 1000), L = near(all.slice(from, from + 6000), e, p, 60);
+  return L === null ? off0 : (L - from) / 1000;
+}
+$('auto').onclick = () => {
+  if (!V || !A) return;
+  stop(); say('Analyzing audio transients…'); $('auto').classList.add('press'); setTimeout(() => $('auto').classList.remove('press'), 400);
+  setTimeout(() => {
+    const e = onsets(A), all = onsets(V);
+    if (end) {
+      const from = Math.max(0, Math.floor((c - 15) * 1000)), t = all.slice(from, from + 30000), p = Math.round((off + (k * from) / 1000) * 1000);
+      const lag = near(t, e, p, 3000);
+      if (lag === null || near.ratio < SURE) return say('Auto align failed: no reliable match here. Nothing was changed; align manually.', 'warn');
+      const v = c, coarse = off + k * v + (lag - p) / 1000 - v, aA = off + k * av, nk = (v + refine(all, e, v, coarse) - aA) / (v - av);
+      if (v - av < 10 || Math.abs(nk - 1) > 0.01) return say('Auto align failed. Nothing was changed; move further from the start or align manually.', 'warn');
+      k = nk; off = aA - k * av; show();
+    } else {
+      const t = all.slice(0, 30000);
+      let N = 1; while (N < t.length + e.length) N *= 2;
+      const a = new Float64Array(N), ai = new Float64Array(N), b = new Float64Array(N), bi = new Float64Array(N);
+      a.set(e); b.set(t); fft(a, ai, -1); fft(b, bi, -1);
+      for (let i = 0; i < N; i++) { const x = a[i] * b[i] + ai[i] * bi[i], y = ai[i] * b[i] - a[i] * bi[i]; a[i] = x; ai[i] = y; }
+      fft(a, ai, 1);
+      let best = -1, lag = 0; const cc = [], L0 = -Math.floor(t.length / 2);
+      for (let L = L0; L < e.length - t.length / 2; L++) { const v = a[(L + N) % N]; cc.push(v); if (v > best) { best = v; lag = L; } }
+      if (!t.some((x) => x > 0) || ratio(cc, lag - L0, best) < SURE) {
+        return say('Auto align failed: no reliable match (different recordings, repetitive beat, or heavy noise). Nothing was changed; align manually.', 'warn');
+      }
+      k = 1; av = c < V.dur / 2 ? c : Math.min(30, V.dur / 2); off = refine(all, e, av, lag / 1000); show();
+    }
+    say(`Offset ${(off * 1000).toFixed(0)} ms, video speed ×${(1 / k).toFixed(6)}. Check alignment by ear.`, 'success');
+  }, 50);
 };
 
-// Пакеты копируются без перекодирования, меняются только временные метки
-$('ex').onclick=async()=>{
-  if(!V||!A||busy)return; stop(); lock(true); progress('Saving…',0);
-  try{
-    const pcm=A.at.codec??await A.at.getCodec(), fmt=$('fmt').value, srcPcm=String(pcm).startsWith('pcm');
-    // формат совпадает с исходным: копируем, иначе кодируем
-    const gain=+$('gm').value, S=speed(), isPcm=S!==1||gain!==1||!(fmt==='wav'?srcPcm:pcm===fmt), codec=fmt==='wav'?(srcPcm?'pcm-s24':'pcm-s16'):fmt;
-    const vcodec=await V.vt.getCodec(), format=fmt==='wav'?new M.MovOutputFormat():new M.Mp4OutputFormat();
-    const out=new M.Output({format,target:new M.BufferTarget()});
-    const vs=new M.EncodedVideoPacketSource(vcodec), as=isPcm?new M.AudioSampleSource({codec,bitrate:320000}):new M.EncodedAudioPacketSource(await A.at.getCodec());
-    if(isPcm&&fmt==='mp3'&&!await M.canEncodeAudio('mp3')){const x=await import('https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@1.66.7/dist/bundles/mediabunny-mp3-encoder.min.mjs');x.registerMp3Encoder()}
-    if(isPcm&&fmt==='opus'&&!await M.canEncodeAudio('opus',{bitrate:320000})) throw Error('this browser cannot encode Opus, choose MP3');
-    out.addVideoTrack(vs,{rotation:await V.vt.getRotation()}); out.addAudioTrack(as); await out.start();
-    async function* encoded(){
-      for await(const s of new M.AudioSampleSink(A.at).samples(Math.max(0,o),end)){
-        const sr=s.sampleRate, skip=Math.max(0,Math.round((o-s.timestamp)*sr));
-        const len=Math.min(s.numberOfFrames,Math.round((end-s.timestamp)*sr))-skip;
-        if(len>0){
-          const data=new Float32Array(len*s.numberOfChannels);
-          for(let ch=0;ch<s.numberOfChannels;ch++) s.copyTo(data.subarray(ch*len,(ch+1)*len),{planeIndex:ch,format:'f32-planar',frameOffset:skip,frameCount:len});
-          if(gain!==1) for(let i=0;i<data.length;i++) data[i]=Math.max(-1,Math.min(1,data[i]*gain));
-          const timestamp=Math.max(0,s.timestamp+skip/sr-o);
-          yield {timestamp:timestamp+base, add:async()=>{const x=new M.AudioSample({data,format:'f32-planar',numberOfChannels:s.numberOfChannels,sampleRate:sr,timestamp});await as.add(x);x.close()}};
+// Annex B (стартовые коды) -> NAL с 4-байтовой длиной
+function toLengths(d){
+  const at=[]; for(let i=0;i+2<d.length;i++) if(!d[i]&&!d[i+1]&&d[i+2]===1){at.push(i+3);i+=2}
+  return joinNals(at.map((s,j)=>{let e=j+1<at.length?at[j+1]-3:d.length; while(e>s&&!d[e-1])e--; return d.subarray(s,e)}));
+}
+function joinNals(list){
+  const out=new Uint8Array(list.reduce((n,x)=>n+4+x.length,0)); let o=0;
+  for(const x of list){new DataView(out.buffer).setUint32(o,x.length);out.set(x,o+4);o+=4+x.length}
+  return out;
+}
+// наборы параметров (SPS, PPS, VPS) из avcC / hvcC исходника
+function paramSets(codec,desc){
+  const d=ArrayBuffer.isView(desc)?new Uint8Array(desc.buffer,desc.byteOffset,desc.byteLength):new Uint8Array(desc), list=[];
+  let o; const take=()=>{const n=d[o]<<8|d[o+1];list.push(d.subarray(o+2,o+2+n));o+=2+n};
+  if(codec==='avc'){o=5;let n=d[o++]&31;while(n--)take();n=d[o++];while(n--)take()}
+  else{o=22;let a=d[o++];while(a--){o++;let n=d[o]<<8|d[o+1];o+=2;while(n--)take()}}
+  return list;
+}
+// без пометки о цвете плеер считает малое видео BT.601, а декодер помечает кадры BT.709: возвращаем как у исходника
+async function sameColor(f,src){
+  let cs=src?.matrix?src:null;
+  if(!cs){const m=f.codedWidth<1280&&f.codedHeight<720?'smpte170m':'bt709';cs={primaries:m,transfer:m,matrix:m,fullRange:!!src?.fullRange}}
+  if(!f.format||f.colorSpace.matrix===cs.matrix) return f;
+  const data=new Uint8Array(f.allocationSize()), layout=await f.copyTo(data);
+  const g=new VideoFrame(data,{format:f.format,codedWidth:f.visibleRect.width,codedHeight:f.visibleRect.height,displayWidth:f.displayWidth,displayHeight:f.displayHeight,timestamp:f.timestamp,duration:f.duration??undefined,layout,colorSpace:cs});
+  f.close(); return g;
+}
+async function* encodeRange(from,to,cfg,codec,annex){
+  const color=(await V.vt.getDecoderConfig()).colorSpace;
+  const q=[]; let err=null, meta0, n=0;
+  const enc=new VideoEncoder({error:e=>err=e,output:(chunk,meta)=>{
+    let p=M.EncodedPacket.fromEncodedChunk(chunk);
+    if(annex) p=p.clone({data:toLengths(p.data)});
+    if(meta?.decoderConfig) meta0=meta;
+    q.push({p,meta:meta0});
+  }});
+  enc.configure(annex?cfg:{...cfg,[codec]:undefined});
+  for await(const s of new M.VideoSampleSink(V.vt).samples(from,to)){
+    if(s.timestamp>=from-1e-4&&s.timestamp<to-1e-4){const f=await sameColor(s.toVideoFrame(),color);enc.encode(f,{keyFrame:n++%60===0});f.close()}
+    s.close();
+    while(enc.encodeQueueSize>4&&!err) await new Promise(r=>setTimeout(r,5));
+    if(err) throw err;
+    while(q.length) yield q.shift();
+  }
+  await enc.flush(); enc.close(); if(err) throw err;
+  while(q.length) yield q.shift();
+}
+// видеопакеты выходного файла по порядку: перекодированные, затем скопированные
+async function* videoPackets(from,stopAt,cut){
+  const sink=new M.EncodedPacketSink(V.vt), codec=await V.vt.getCodec(), dc=await V.vt.getDecoderConfig();
+  let p, meta={decoderConfig:dc}, minT=from, sets=null;
+  if(cutMode){
+    const cfg=await encoderConfig(); if(!cfg) throw Error('this browser cannot encode this video format');
+    const K=cutMode==='smart'?await nextKey(from):null, to=Math.min(K?K.timestamp:Infinity,stopAt);
+    const mixed=!!K&&K.timestamp<stopAt, annex=mixed&&!!RE[codec]&&!!dc.description;
+    for await(const x of encodeRange(from,to,cfg,codec,annex)) yield mixed?{p:x.p,meta}:x;
+    if(!mixed) return;
+    p=K; minT=K.timestamp; if(annex) sets=paramSets(codec,dc.description);
+  }else p=(from>0?await sink.getKeyPacket(from+.001):null)??await sink.getFirstPacket();
+  for(;p&&!(cut&&p.sequenceNumber>cut.seq);p=await sink.getNextPacket(p)){
+    // open GOP: кадры, идущие в потоке после ключевого, но по времени раньше него
+    if(p.timestamp<minT-1e-4) continue;
+    if(sets){ // перед первым скопированным ключевым кадром возвращаем параметры исходника
+      const head=joinNals(sets), data=new Uint8Array(head.length+p.data.length); data.set(head); data.set(p.data,head.length);
+      yield {p:p.clone({data}),meta}; sets=null;
+    }else yield {p,meta};
+  }
+}
+async function runExport() {
+  if (!V || !A || busy) return;
+  stop(); lock(true); say('Preparing export…', 'neutral', 0);
+  try {
+    const pcm = A.at.codec ?? (await A.at.getCodec()), fmt = $('fmt').value, srcPcm = String(pcm).startsWith('pcm');
+    const gain = +$('gm').value, S = speed(), isPcm = S !== 1 || gain !== 1 || !(fmt === 'wav' ? srcPcm : pcm === fmt);
+    const codec = fmt === 'wav' ? (srcPcm ? 'pcm-s24' : 'pcm-s16') : fmt;
+    const vcodec = await V.vt.getCodec(), format = fmt === 'wav' ? new M.MovOutputFormat() : new M.Mp4OutputFormat();
+    const out = new M.Output({ format, target: new M.BufferTarget() });
+    const vs = new M.EncodedVideoPacketSource(vcodec), as = isPcm ? new M.AudioSampleSource({ codec, bitrate: 320000 }) : new M.EncodedAudioPacketSource(await A.at.getCodec());
+    if (isPcm && fmt === 'mp3' && !(await M.canEncodeAudio('mp3'))) {
+      const x = await import('https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@1.66.7/dist/bundles/mediabunny-mp3-encoder.min.mjs');
+      x.registerMp3Encoder();
+    }
+    if (isPcm && fmt === 'opus' && !(await M.canEncodeAudio('opus', { bitrate: 320000 }))) throw Error('this browser cannot encode Opus, choose MP3');
+    out.addVideoTrack(vs, { rotation: await V.vt.getRotation() }); out.addAudioTrack(as); await out.start();
+
+    const aSink = new M.EncodedPacketSink(A.at);
+    const first = await V.vt.getFirstTimestamp(), from = cut1, o = off + k * from;
+    const cut = cut2 < V.dur ? await endOf(cut2) : null, stopAt = cut ? cut.time : V.dur, end = off + k * stopAt;
+    let ap = (o > 0 ? await aSink.getPacket(o) : null) ?? (await aSink.getFirstPacket());
+    const base = o > 0 && !isPcm ? ap.timestamp : o;
+
+    async function* encoded() {
+      for await (const s of new M.AudioSampleSink(A.at).samples(Math.max(0, o), end)) {
+        const sr = s.sampleRate, skip = Math.max(0, Math.round((o - s.timestamp) * sr));
+        const len = Math.min(s.numberOfFrames, Math.round((end - s.timestamp) * sr)) - skip;
+        if (len > 0) {
+          const data = new Float32Array(len * s.numberOfChannels);
+          for (let ch = 0; ch < s.numberOfChannels; ch++) s.copyTo(data.subarray(ch * len, (ch + 1) * len), { planeIndex: ch, format: 'f32-planar', frameOffset: skip, frameCount: len });
+          if (gain !== 1) for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+          const timestamp = Math.max(0, s.timestamp + skip / sr - o);
+          yield { timestamp: timestamp + base, add: async () => { const x = new M.AudioSample({ data, format: 'f32-planar', numberOfChannels: s.numberOfChannels, sampleRate: sr, timestamp }); await as.add(x); x.close(); } };
         }
         s.close();
       }
     }
-    const vSink=new M.EncodedPacketSink(V.vt), aSink=new M.EncodedPacketSink(A.at);
-    const first=await V.vt.getFirstTimestamp(), from=cut1, o=off+k*from, cut=cut2<V.dur?await endOf(cut2):null, stopAt=cut?cut.time:V.dur, end=off+k*stopAt;
-    let ap=(o>0?await aSink.getPacket(o):null)??await aSink.getFirstPacket();
-    async function* stretched(){
-      progress('Reading audio…',0);
-      let r=await mic(o,end);
-      r=await stretch(r,1/S);
-      const C=r.ch.length, total=r.ch[0].length, sr=r.sr;
-      for(let i=0;i<total;i+=4096){
-        const len=Math.min(4096,total-i), data=new Float32Array(len*C);
-        r.ch.forEach((d,j)=>data.set(d.subarray(i,i+len),j*len));
-        for(let q=0;q<data.length;q++) data[q]=Math.max(-1,Math.min(1,data[q]*gain));
-        const timestamp=i/sr;
-        yield {timestamp:timestamp+base, add:async()=>{const x=new M.AudioSample({data,format:'f32-planar',numberOfChannels:C,sampleRate:sr,timestamp});await as.add(x);x.close()}};
+    async function* stretched() {
+      say('Reading audio…', 'neutral', 0);
+      let r;
+      if (applied && applied.key === applyKey()) { // reuse the result of Apply
+        const b = applied.buffer;
+        r = { ch: Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), sr: b.sampleRate };
+      } else r = await stretch(await mic(o, end), 1 / S);
+      const C = r.ch.length, total = r.ch[0].length, sr = r.sr;
+      for (let i = 0; i < total; i += 4096) {
+        const len = Math.min(4096, total - i), data = new Float32Array(len * C);
+        r.ch.forEach((d, j) => data.set(d.subarray(i, i + len), j * len));
+        for (let q = 0; q < data.length; q++) data[q] = Math.max(-1, Math.min(1, data[q] * gain));
+        const timestamp = i / sr;
+        yield { timestamp: timestamp + base, add: async () => { const x = new M.AudioSample({ data, format: 'f32-planar', numberOfChannels: C, sampleRate: sr, timestamp }); await as.add(x); x.close(); } };
       }
     }
-    const pcmIt=isPcm?(S!==1?stretched():encoded()):null;
-    const base=o>0&&!isPcm?ap.timestamp:o;
-    if(isPcm) ap=(await pcmIt.next()).value??null;
-    let vMeta={decoderConfig:await V.vt.getDecoderConfig()}, aMeta={decoderConfig:await A.at.getDecoderConfig()};
-    let vp=(from>0?await vSink.getKeyPacket(from+.001):null)??await vSink.getFirstPacket(), n=0;
-    const vTime=p=>p.timestamp<=Math.max(first,from)?0:Math.max(0,k*(p.timestamp-from)+o-base)/S;
-    while(vp||ap){
-      if(vp&&(!ap||vTime(vp)<=ap.timestamp-base)){
-        await vs.add(vp.clone({timestamp:vTime(vp),duration:vp.duration*k/S}),vMeta); vMeta=undefined;
-        vp=await vSink.getNextPacket(vp); // open GOP: после ключевого в потоке идут кадры, которые по времени раньше него и ссылаются на отрезанную группу
-      while(vp&&vp.timestamp<from-1e-4) vp=await vSink.getNextPacket(vp);
-      if(vp&&cut&&vp.sequenceNumber>cut.seq) vp=null;
-      }else{
-        if(isPcm){await ap.add();ap=(await pcmIt.next()).value??null}
-        else{
-          await as.add(ap.clone({timestamp:Math.max(0,ap.timestamp-base)}),aMeta); aMeta=undefined;
-          ap=await aSink.getNextPacket(ap); if(ap&&ap.timestamp>=end) ap=null;
+
+    const pcmIt = isPcm ? (S !== 1 ? stretched() : encoded()) : null;
+    if (isPcm) ap = (await pcmIt.next()).value ?? null;
+    let aMeta = { decoderConfig: await A.at.getDecoderConfig() };
+    const vit = videoPackets(from, stopAt, cut), nextV = async () => (await vit.next()).value ?? null;
+    let item = await nextV(), vp = item?.p ?? null, n = 0;
+    const vTime = (p) => (p.timestamp <= Math.max(first, from) ? 0 : Math.max(0, k * (p.timestamp - from) + o - base) / S);
+    while (vp || ap) {
+      if (vp && (!ap || vTime(vp) <= ap.timestamp - base)) {
+        await vs.add(vp.clone({ timestamp: vTime(vp), duration: (vp.duration * k) / S }), item.meta);
+        item = await nextV(); vp = item?.p ?? null;
+      } else {
+        if (isPcm) { await ap.add(); ap = (await pcmIt.next()).value ?? null; }
+        else {
+          await as.add(ap.clone({ timestamp: Math.max(0, ap.timestamp - base) }), aMeta); aMeta = undefined;
+          ap = await aSink.getNextPacket(ap); if (ap && ap.timestamp >= end) ap = null;
         }
       }
-      if(++n%60===0){progress('Writing file…',Math.min(100,100*(vp?vTime(vp):ap?ap.timestamp-base:0)/(k*(stopAt-from)/S)));await tick0()}
+      if (++n % 60 === 0) {
+        say('Writing file…', 'neutral', Math.min(100, (100 * (vp ? vTime(vp) : ap ? ap.timestamp - base : 0)) / Math.max(0.001, (k * (stopAt - from)) / S)));
+        await tick0();
+      }
     }
     await out.finalize();
-    const a=document.createElement('a'), name=V.file.name.replace(/\.\w+$/,'')+'_sync'+(S!==1?'_x'+S.toFixed(2):'')+(fmt==='wav'?'.mov':'.mp4');
-    a.href=URL.createObjectURL(new Blob([out.target.buffer])); a.download=name; a.textContent='Download '+name; a.click();
-    $('st').replaceChildren(a);
-  }catch(err){say('Could not save: '+err.message)}
+    const a = document.createElement('a');
+    const name = V.file.name.replace(/\.\w+$/, '') + '_sync' + (S !== 1 ? '_x' + S.toFixed(2) : '') + (fmt === 'wav' ? '.mov' : '.mp4');
+    a.href = URL.createObjectURL(new Blob([out.target.buffer])); a.download = name; a.textContent = 'Download ' + name; a.click();
+    $('stbar').className = 'statusbar success';
+    $('progWrap').hidden = true;
+    const label = document.createElement('span'); label.textContent = 'Export ready: '; label.style.fontWeight = '600';
+    $('st').replaceChildren(label, a);
+  } catch (err) {
+    say('Could not save: ' + err.message, 'warn');
+  }
   lock(false);
-};
-function marks(){$('t1').classList.toggle('on',cut1>0);$('t2').classList.toggle('on',!!V&&cut2<V.dur)}
-for(const id of ['t1','t2','t0']) $(id).addEventListener('click',()=>setTimeout(marks,150));
-addEventListener('resize',show); show(); ready();
-</script></body></html>
+}
+$('ex').onclick = runExport;
+
+function setupResizer(handleId, targetId, minH, maxH, defaultH, sliderId) {
+  const handle = $(handleId), target = $(targetId), slider = sliderId ? $(sliderId) : null;
+  const applyHeight = (h) => {
+    const cl = Math.max(minH, Math.min(maxH, Math.round(h)));
+    target.style.height = cl + 'px';
+    if (slider) slider.style.height = Math.max(24, Math.min(200, cl - 58)) + 'px';
+    draw();
+  };
+  applyHeight(defaultH);
+  handle.addEventListener('dblclick', () => applyHeight(defaultH));
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const startY = e.clientY, startH = target.getBoundingClientRect().height;
+    handle.classList.add('dragging');
+    const prevCursor = document.body.style.cursor, prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'ns-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev) => applyHeight(startH + (ev.clientY - startY));
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      handle.classList.remove('dragging');
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+setupResizer('resizeVideo', 'screen', 110, 620, 210, null);
+setupResizer('resizeVideoWave', 'rowVideo', 72, 420, 144, 'gv');
+setupResizer('resizeMicWave', 'rowMic', 72, 420, 144, 'ga');
+
+addEventListener('resize', show);
+volumes();
+show();
+ready();
+</script>
+</body>
+</html>
