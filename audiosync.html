@@ -1178,8 +1178,8 @@
         </div>
         <div>
           <label for="spd" class="sr-only">Playback speed multiplier</label>
-          <input type="range" id="spd" class="hslider" min="0.7" max="1.5" step="0.01" value="1">
-          <div class="scale-labels mono"><span>×0.70</span><span>×1.00</span><span>×1.50</span></div>
+          <input type="range" id="spd" class="hslider" min="0" max="64" step="1" value="31" aria-valuetext="×1.00">
+          <div class="scale-labels mono" style="position:relative"><span>×0.50</span><span style="position:absolute;left:calc(48.4% + 0.22px);transform:translateX(-50%)">×1.00</span><span>×2.00</span></div>
         </div>
         <div>
           <label class="field-label" for="eng">Stretch engine</label>
@@ -1188,21 +1188,30 @@
             <option value="2">R2 (faster): piano, sharp attacks</option>
           </select>
         </div>
+        <div id="r3o" class="r2-box">
+          <p class="r2-title">R3 engine settings</p>
+          <div class="r2-grid">
+            <label title="Length of the analysis window.&#10;Standard (default): several window sizes, best quality.&#10;Short: one window, much faster, slightly lower quality."><span class="field-label">Window ⓘ</span>
+              <select id="r3w"><option value="0">Standard</option><option value="1048576">Short</option></select>
+            </label>
+          </div>
+        </div>
         <div id="r2o" class="r2-box" hidden>
           <p class="r2-title">R2 engine settings</p>
           <div class="r2-grid">
-            <label><span class="field-label">Attacks</span>
+            <label title="How sharp attacks (note onsets, drum hits) are handled.&#10;Crisp (default): clearest attacks, may disturb notes sustained under them.&#10;Mixed: in between, can sound a bit phasey.&#10;Smooth: most even sound, softer attacks."><span class="field-label">Attacks ⓘ</span>
               <select id="r2t"><option value="0">Crisp</option><option value="256">Mixed</option><option value="512">Smooth</option></select>
             </label>
-            <label><span class="field-label">Detector</span>
+            <label title="How the engine finds attacks.&#10;Compound (default): general purpose.&#10;Percussive: reacts to drum-like hits.&#10;Soft: for gentle onsets, e.g. solo piano."><span class="field-label">Detector ⓘ</span>
               <select id="r2d"><option value="0">Compound</option><option value="1024">Percussive</option><option value="2048">Soft</option></select>
             </label>
-            <label><span class="field-label">Window</span>
+            <label title="Length of the analysis window.&#10;Standard (default): balance.&#10;Long: smoother sustained sound, more blurred attacks.&#10;Short: tighter rhythm, rougher sustained and low notes."><span class="field-label">Window ⓘ</span>
               <select id="r2w"><option value="0">Standard</option><option value="2097152">Long</option><option value="1048576">Short</option></select>
             </label>
           </div>
-          <label class="check-row"><input type="checkbox" id="r2p"><span>No phase lamination</span></label>
+          <label class="check-row" title="Off (default): neighbouring frequencies are kept in step, which keeps the sound more coherent.&#10;On: each frequency is processed separately; usually softer but more phasey."><input type="checkbox" id="r2p"><span>No phase lamination ⓘ</span></label>
         </div>
+        <label class="check-row" title="For stereo recordings only.&#10;Off (default): channels keep maximum detail and a wide stereo image.&#10;On: keeps the centre and mono playback cleaner, but the stereo image gets narrower."><input type="checkbox" id="stc"><span>Keep stereo channels together ⓘ</span></label>
         <div class="preview-row">
           <button type="button" id="pv" class="btn-secondary" disabled>Listen to result</button>
           <label class="sec-input">
@@ -1280,6 +1289,11 @@ const RB = 'https://cdn.jsdelivr.net/npm/rubberband-wasm@3.3.0/dist/';
 const NICE_STEPS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
 const vid = $('vid');
+// speed slider positions: 0.01 steps near ×1, coarser further away
+const SPEEDS = [500, 550, 600, 650, 700, 750, 800, 820, 840, 860, 880, 900, 905, 910, 915, 920, 925, 930, 935, 940, 945, 950, 955, 960, 965, 970, 975, 980, 985, 990, 995, 1000, 1005, 1010, 1015, 1020, 1025, 1030, 1035, 1040, 1045, 1050, 1055, 1060, 1065, 1070, 1075, 1080, 1085, 1090, 1095, 1100, 1120, 1140, 1160, 1180, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000].map((x) => x / 1000);
+const speed = () => SPEEDS[+$('spd').value];
+// two decimals, three only for the 0.005 steps
+const fmtSpeed = (s) => s.toFixed(3).replace(/0$/, '');
 let cut1 = 0, cut2 = Infinity;
 let V = null, A = null;
 let c = 0, span = 10, off = 0, k = 1, av = 0, end = false;
@@ -1321,7 +1335,7 @@ function say(t, tone = 'neutral', pct = null) {
 
 function updateReadouts() {
   $('zoomSpan').textContent = V ? fmtSpan(span) : '—';
-  const S = +$('spd').value, G = +$('gm').value;
+  const S = speed(), G = +$('gm').value;
   $('apl').textContent = applied && applied.key === applyKey() ? 'Applied ✓' : 'Apply';
   $('vidMode').textContent = cutMode === 'full' ? 'Re-encode the whole video' : cutMode === 'smart' ? 'Re-encode the start, copy the rest' : 'Stream copy (no re-encode)';
   $('audMode').textContent = S !== 1 || G !== 1 ? 'Re-encode with changes' : 'Copy if format matches';
@@ -1339,9 +1353,9 @@ function ready() {
   document.querySelectorAll('[data-n]').forEach((b) => b.disabled = !hasBoth);
   $('auto').disabled = !hasBoth || !V.at;
   $('af').disabled = !hasBoth || !V.at;
-  $('sp1').disabled = !hasBoth || +$('spd').value === 1;
+  $('sp1').disabled = !hasBoth || speed() === 1;
   $('g0').disabled = +$('gm').value === 1;
-  $('apl').disabled = !hasBoth || +$('spd').value === 1;
+  $('apl').disabled = !hasBoth || speed() === 1;
   $('screen').classList.toggle('has-video', hasV);
   updateReadouts();
 }
@@ -1878,10 +1892,10 @@ for (const [b, id] of [['mv', 'gv'], ['ma', 'ga']]) {
 $('gv').oninput = $('ga').oninput = volumes;
 $('gm').oninput = () => { volumes(); show(); ready(); };
 $('g0').onclick = () => { $('gm').value = 1; $('gm').oninput(); };
-$('spd').oninput = () => { $('spv').textContent = '×' + (+$('spd').value).toFixed(2); if (prev || applied) stop(); unapply(); updateReadouts(); ready(); };
-$('sp1').onclick = () => { $('spd').value = 1; $('spd').oninput(); };
-for (const id of ['eng', 'r2t', 'r2d', 'r2w', 'r2p']) {
-  $(id).addEventListener('change', () => { if (prev || applied) stop(); unapply(); $('r2o').hidden = $('eng').value !== '2'; });
+$('spd').oninput = () => { $('spv').textContent = '×' + fmtSpeed(speed()); $('spd').setAttribute('aria-valuetext', $('spv').textContent); if (prev || applied) stop(); unapply(); updateReadouts(); ready(); };
+$('sp1').onclick = () => { $('spd').value = SPEEDS.indexOf(1); $('spd').oninput(); };
+for (const id of ['eng', 'r2t', 'r2d', 'r2w', 'r2p', 'r3w', 'stc']) {
+  $(id).addEventListener('change', () => { if (prev || applied) stop(); unapply(); $('r2o').hidden = $('eng').value !== '2'; $('r3o').hidden = $('eng').value !== '3'; });
 }
 vid.onclick = () => togglePlay();
 $('ovPlay').onclick = () => togglePlay();
@@ -1893,9 +1907,8 @@ addEventListener('keydown', (e) => {
 }, true);
 addEventListener('keyup', (e) => { if (spaceKey(e)) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-const engineOptions = () => 65536 | ($('eng').value === '3' ? 536870912 : +$('r2t').value | +$('r2d').value | +$('r2w').value | ($('r2p').checked ? 8192 : 0));
+const engineOptions = () => 65536 | ($('stc').checked ? 268435456 : 0) | ($('eng').value === '3' ? 536870912 | +$('r3w').value : +$('r2t').value | +$('r2d').value | +$('r2w').value | ($('r2p').checked ? 8192 : 0));
 const tick0 = () => new Promise((r) => setTimeout(r, 0));
-const speed = () => +$('spd').value;
 function lock(v) { busy = v; $('main').inert = v; }
 
 async function mic(a, b) {
@@ -1977,7 +1990,7 @@ $('pv').onclick = async () => {
     const node = ac.createBufferSource(); node.buffer = buffer; node.connect(bus); node.start(); nodes.push(node);
     node.onended = () => { if (prev && nodes.includes(node)) stop(); };
     setPlayBtn(true, 'stop');
-    say(`Previewing ×${S.toFixed(2)}${S === 1 ? '' : ' with R' + $('eng').value}.`);
+    say(`Previewing ×${fmtSpeed(S)}${S === 1 ? '' : ' with R' + $('eng').value}.`);
     const tick = () => { if (!prev) return; if (!vid.seeking) { c = vid.currentTime; show(); } requestAnimationFrame(tick); };
     tick();
   } catch (e) { stop(); say('Preview failed: ' + e.message, 'warn'); }
@@ -1998,7 +2011,7 @@ $('apl').onclick = async () => {
     r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
     applied = { buffer, S, a, key };
     volumes(); show();
-    say(`×${S.toFixed(2)} applied to the whole clip. Press Play to listen; ×1 returns the original track.`, 'success');
+    say(`×${fmtSpeed(S)} applied to the whole clip. Press Play to listen; ×1 returns the original track.`, 'success');
   } catch (e) { say('Apply failed: ' + e.message, 'warn'); }
   lock(false);
 };
@@ -2289,7 +2302,7 @@ async function runExport() {
     }
     await out.finalize();
     const a = document.createElement('a');
-    const name = V.file.name.replace(/\.\w+$/, '') + '_sync' + (S !== 1 ? '_x' + S.toFixed(2) : '') + (fmt === 'wav' ? '.mov' : '.mp4');
+    const name = V.file.name.replace(/\.\w+$/, '') + '_sync' + (S !== 1 ? '_x' + fmtSpeed(S) : '') + (fmt === 'wav' ? '.mov' : '.mp4');
     a.href = URL.createObjectURL(new Blob([out.target.buffer])); a.download = name; a.textContent = 'Download ' + name; a.click();
     $('stbar').className = 'statusbar success';
     $('progWrap').hidden = true;
