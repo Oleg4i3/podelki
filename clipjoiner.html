@@ -1178,6 +1178,9 @@
 <div class="insp-col"><div class="insp-head"><h2>03. Output &amp; Export</h2></div>
 <div><label class="field-label" for="fmt">Output audio format</label><select id="fmt" class="select"><option value="orig">Original (copy if possible)</option><option value="opus">Opus in MP4</option><option value="mp3">MP3 in MP4 (more compatible)</option><option value="wav">WAV (uncompressed) in MOV</option></select></div>
 <label class="check-row"><input type="checkbox" id="re"><span>Re-encode video (slow, some quality loss)</span></label>
+<div><label class="field-label" for="tr">Transition between clips</label><div style="display:flex;gap:8px"><select id="tr" class="select"><option value="none">None</option><option value="fade">Fade out / fade in (through black)</option><option value="cross">Cross dissolve</option></select><label class="sec-input"><input type="number" id="trd" value="1" min="0.2" max="5" step="0.1" aria-label="Transition length in seconds"><span>s</span></label></div></div>
+<label class="check-row" title="Re-encodes only the pieces around each joint, up to the nearest key frames. The rest is copied."><input type="checkbox" id="fast" checked><span>Fast (re-encode joints only)</span></label>
+<label class="check-row" title="Off: the sound is not faded. With a cross dissolve it switches to the next clip in the middle of the transition."><input type="checkbox" id="afade"><span>Also fade the audio at transitions</span></label>
 <div id="reBox" hidden><label class="field-label" for="br">Video bitrate, Mbit/s</label><input id="br" class="select" type="number" min="0.5" max="100" step="0.5" value="8"></div>
 <dl class="dl-list"><div class="dl-row"><dt>Video track</dt><dd id="vidMode"></dd></div><div class="dl-row"><dt>Audio</dt><dd id="audMode"></dd></div><div class="dl-row"><dt>Estimated size</dt><dd id="size" class="mono">—</dd></div></dl>
 <button type="button" id="ex" class="btn-primary btn-export-full" disabled>Save joined video</button></div></section></main>
@@ -1341,6 +1344,41 @@ async function stretch({ ch, sr }, ratio) {
   } finally { w.terminate(); URL.revokeObjectURL(url); }
 }
 
+const RE={avc:'annexb',hevc:'annexb'};
+async function encoderConfig(vt){
+  const dc=await vt.getDecoderConfig(), codec=await vt.getCodec();
+  const st=await vt.computePacketStats(200);
+  const cfg={codec:dc.codec,width:dc.codedWidth,height:dc.codedHeight,bitrate:Math.round(Math.max(5e5,st.averageBitrate*1.3)),framerate:Math.round(st.averagePacketRate)||30};
+  if(RE[codec]) cfg[codec]={format:'annexb'};
+  return 'VideoEncoder' in window&&(await VideoEncoder.isConfigSupported(cfg)).supported?cfg:null;
+}
+// Annex B (стартовые коды) -> NAL с 4-байтовой длиной
+function toLengths(d){
+  const at=[]; for(let i=0;i+2<d.length;i++) if(!d[i]&&!d[i+1]&&d[i+2]===1){at.push(i+3);i+=2}
+  return joinNals(at.map((s,j)=>{let e=j+1<at.length?at[j+1]-3:d.length; while(e>s&&!d[e-1])e--; return d.subarray(s,e)}));
+}
+function joinNals(list){
+  const out=new Uint8Array(list.reduce((n,x)=>n+4+x.length,0)); let o=0;
+  for(const x of list){new DataView(out.buffer).setUint32(o,x.length);out.set(x,o+4);o+=4+x.length}
+  return out;
+}
+// наборы параметров (SPS, PPS, VPS) из avcC / hvcC исходника
+function paramSets(codec,desc){
+  const d=ArrayBuffer.isView(desc)?new Uint8Array(desc.buffer,desc.byteOffset,desc.byteLength):new Uint8Array(desc), list=[];
+  let o; const take=()=>{const n=d[o]<<8|d[o+1];list.push(d.subarray(o+2,o+2+n));o+=2+n};
+  if(codec==='avc'){o=5;let n=d[o++]&31;while(n--)take();n=d[o++];while(n--)take()}
+  else{o=22;let a=d[o++];while(a--){o++;let n=d[o]<<8|d[o+1];o+=2;while(n--)take()}}
+  return list;
+}
+// без пометки о цвете плеер считает малое видео BT.601, а декодер помечает кадры BT.709: возвращаем как у исходника
+async function sameColor(f,src){
+  let cs=src?.matrix?src:null;
+  if(!cs){const m=f.codedWidth<1280&&f.codedHeight<720?'smpte170m':'bt709';cs={primaries:m,transfer:m,matrix:m,fullRange:!!src?.fullRange}}
+  if(!f.format||f.colorSpace.matrix===cs.matrix) return f;
+  const data=new Uint8Array(f.allocationSize()), layout=await f.copyTo(data);
+  const g=new VideoFrame(data,{format:f.format,codedWidth:f.visibleRect.width,codedHeight:f.visibleRect.height,displayWidth:f.displayWidth,displayHeight:f.displayHeight,timestamp:f.timestamp,duration:f.duration??undefined,layout,colorSpace:cs});
+  f.close(); return g;
+}
 async function endOf(vt, t) {
   const sink = new M.EncodedPacketSink(vt), o = { metadataOnly: true }, L = [];
   for (let p = (await sink.getKeyPacket(Math.max(0, t - 1), o)) ?? (await sink.getFirstPacket(o)); p && p.timestamp < t + 2; p = await sink.getNextPacket(p, o)) L.push(p);
@@ -1368,7 +1406,11 @@ let cg=null,ac=null,gm=null,ga=null,bus=null,mg=null, muted=false, nodes=[], uid
 const lenOf=x=>x.out-x.in0(), total=()=>C.reduce((s,x)=>s+x.dur,0);
 const offs=i=>C.slice(0,i).reduce((s,x)=>s+x.dur,0);
 const at=t=>{let i=0;while(i<C.length-1&&t>=C[i].dur){t-=C[i].dur;i++}return [i,t]};
-const kept=()=>C.reduce((s,x)=>s+lenOf(x),0)/speed();
+const trans=()=>C.length>1?$('tr').value:'none';
+// transition length at every joint, never more than half of either neighbour (output seconds)
+const joints=()=>C.slice(1).map((y,i)=>trans()==='none'?0:Math.max(0,Math.min(+$('trd').value||1,lenOf(C[i])/speed()/2,lenOf(y)/speed()/2)));
+const kept=()=>C.reduce((s,x)=>s+lenOf(x),0)/speed()-(trans()==='cross'?joints().reduce((s,v)=>s+v,0):0);
+let userRe=false;
 const bytes=d=>d?Array.from(new Uint8Array(d.buffer||d,d.byteOffset||0,d.byteLength)).join():'';
 const vkey=x=>[x.vc.codec,x.vc.codedWidth,x.vc.codedHeight,x.rot,bytes(x.vc.description)].join('|');
 const akey=x=>x.ac?[x.ac.codec,x.ac.sampleRate,x.ac.numberOfChannels,bytes(x.ac.description)].join('|'):'none';
@@ -1379,7 +1421,7 @@ const why=x=>{const m=main(), w=[];
   if(x.w!==m.w||x.h!==m.h)w.push(`${x.w}×${x.h}, not ${m.w}×${m.h}`);
   if(x.rot!==m.rot)w.push(`rotation ${x.rot}°, not ${m.rot}°`);
   return w.join(', ')||'different encoder settings'};
-const audioCopy=()=>speed()===1&&+$('gm').value===1&&C.every(x=>x.vol===1)&&$('fmt').value==='orig'&&C.every(x=>x.at&&akey(x)===akey(C[0]));
+const audioCopy=()=>speed()===1&&(trans()==='none'||(trans()==='fade'&&!$('afade').checked))&&+$('gm').value===1&&C.every(x=>x.vol===1)&&$('fmt').value==='orig'&&C.every(x=>x.at&&akey(x)===akey(C[0]));
 
 async function load(file){
   const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
@@ -1461,11 +1503,12 @@ function refresh(){
   ['zi','zo','zf','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
   $('screen').classList.toggle('has-video',has);
   $('sp1').disabled=speed()===1; $('g0').disabled=+$('gm').value===1;
-  if(reenc&&!has) reenc=false;
-  $('re').checked=reenc; $('reBox').hidden=!reenc;
+  const forced=has&&trans()!=='none'&&!$('fast').checked;
+  reenc=has&&(userRe||forced); $('re').checked=reenc; $('re').disabled=forced;
+  $('fast').disabled=$('trd').disabled=$('afade').disabled=$('tr').value==='none'; if(userRe) $('fast').disabled=true; $('reBox').hidden=!reenc;
   const d=has?diff():[]; const box=$('ask'); box.hidden=!d.length||reenc;
   if(!box.hidden){box.textContent=`Different format: ${d.map(x=>x.file.name+` (${why(x)})`).join(', ')}. Remove these clips, or re-encode everything (slow, some quality loss).`;
-    const b=document.createElement('button');b.textContent='Re-encode the video';b.onclick=()=>{reenc=true;refresh();info()};const w=document.createElement('div');w.append(b);box.append(w)}
+    const b=document.createElement('button');b.textContent='Re-encode the video';b.onclick=()=>{userRe=true;refresh();info()};const w=document.createElement('div');w.append(b);box.append(w)}
   $('ex').disabled=!has||(!reenc&&!!d.length);
   strip(); show(); readouts();
 }
@@ -1474,7 +1517,7 @@ function readouts(){
   $('db').textContent=fmtDb(G); $('linGain').textContent=Math.round(G*100)+'%';
   $('lvlMode').textContent=G===1?'Unity (0 dB)':G===0?'Muted output':'Scaled on export';
   $('zoomSpan').textContent=C.length?fmtSpan(span):'—';
-  $('vidMode').textContent=reenc?'Re-encode (slow)':'Stream copy (no re-encode)';
+  $('vidMode').textContent=reenc?'Re-encode (slow)':trans()!=='none'?'Copy, re-encode joints only':'Stream copy (no re-encode)';
   $('audMode').textContent=C.length&&audioCopy()?'Copy (no re-encode)':'Re-encode';
   const video=reenc?+$('br').value*1e6*kept()/8:C.reduce((s,x)=>s+x.file.size*lenOf(x)/x.dur,0);
   const extra=reenc?320000*kept()/8:0;
@@ -1554,7 +1597,8 @@ $('gv').oninput=volumes;$('gm').oninput=()=>{volumes();refresh()};$('g0').onclic
 $('spd').oninput=()=>{stop();$('spv').textContent='×'+fmtSpeed(speed());refresh()};
 $('sp1').onclick=()=>{$('spd').value=SPEEDS.indexOf(1);$('spd').oninput()};
 $('eng').onchange=()=>{$('r2o').hidden=$('eng').value!=='2';$('r3o').hidden=$('eng').value!=='3'};
-$('re').onchange=()=>{reenc=$('re').checked&&C.length>0;refresh();info()};
+$('re').onchange=()=>{userRe=$('re').checked;refresh();info()};
+$('afade').onchange=$('tr').onchange=$('fast').onchange=$('trd').onchange=()=>{stop();refresh();info()};
 $('br').oninput=readouts;$('fmt').onchange=readouts;
 
 function stop(){token++;playing=false;prev=false;nodes.forEach(n=>{try{n.stop()}catch{}});nodes=[];vid.pause();vid.muted=false;vid.playbackRate=1;setPlayBtn(false)}
@@ -1625,31 +1669,87 @@ async function runExport(){
       out.addAudioTrack(as);
     }
     await out.start();
-    const lens=C.map(x=>(x.out-x.in0())/S), T=lens.map((_,i)=>lens.slice(0,i).reduce((a,b)=>a+b,0)), all=kept();
+    const kind=trans(), J=joints(), Din=i=>i>0?J[i-1]:0, Dout=i=>J[i]||0, lens=C.map(x=>(x.out-x.in0())/S), all=kept();
+    const T=[0];for(let i=1;i<C.length;i++)T[i]=T[i-1]+lens[i-1]-(kind==='cross'?J[i-1]:0);
+    const joint=!reenc&&kind!=='none', cfg=joint?await encoderConfig(C[0].vt):null;
+    if(joint&&!cfg)throw Error('this browser cannot re-encode this video format: untick Fast');
     const fps=Math.max(...C.map(x=>x.fps)); let last=-1;
+    // output frames of clip i for local output times [u0,u1), with the fades or the cross dissolve applied
+    async function* frames(i,u0,u1,w,h,rot){
+      const x=C[i], from=x.in0(), cv=new OffscreenCanvas(w,h), g=cv.getContext('2d'), opt={fit:'contain',...rot};
+      const o=kind==='cross'?Dout(i):0, y=C[i+1]; let it=null, B=null, nb=null;
+      try{
+        for await(const s of new M.VideoSampleSink(x.vt).samples(from+u0*S,from+u1*S)){
+          const u=Math.max(0,s.timestamp-from)/S;
+          if(s.timestamp<from+u0*S-1e-4||s.timestamp>=from+u1*S-1e-4){s.close();continue}
+          let dim=1; if(kind==='fade'){if(u<Din(i))dim=u/Din(i); if(u>lens[i]-Dout(i))dim=Math.min(dim,Math.max(0,(lens[i]-u)/Dout(i)))}
+          const mix=o&&u>=lens[i]-o?Math.min(1,(u-(lens[i]-o))/o):0;
+          if(mix){
+            if(!it){it=new M.VideoSampleSink(y.vt).samples(y.in0(),y.in0()+o*S+.5);nb=(await it.next()).value}
+            const want=y.in0()+(u-(lens[i]-o))*S;
+            while(nb&&(!B||nb.timestamp<=want+1e-3)){B?.close();B=nb;nb=(await it.next()).value}
+          }
+          let frame=null;
+          if(dim<1||mix||reenc){g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,w,h);g.globalAlpha=dim;s.drawWithFit(g,opt);
+            if(mix&&B){g.globalAlpha=mix;B.drawWithFit(g,opt)}}
+          else frame=s.toVideoFrame(); // untouched picture: hand the decoded frame to the encoder
+          yield {t:T[i]+u,dur:s.duration/S,cv,frame};
+          s.close();
+        }
+      }finally{B?.close();nb?.close();await it?.return()}
+    }
     async function* video(){
-      const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d');
-      for(const [i,x] of C.entries()){const from=x.in0();
+      const srcDc=C[0].vc, annex=joint&&!!RE[vcodec]&&!!srcDc.description;
+      let meta={decoderConfig:C[0].vc}, sets=null;
+      const give=(p,m)=>({t:p.timestamp,add:()=>vs.add(p,m)});
+      const once=()=>{const m=meta;meta=undefined;return m};
+      async function* encode(i,u0,u1){
+        const color=C[i].vc.colorSpace, q=[];let err=null,n=0;
+        const enc=new VideoEncoder({error:e=>err=e,output:c=>{let p=M.EncodedPacket.fromEncodedChunk(c);if(annex)p=p.clone({data:toLengths(p.data)});q.push(p)}});
+        enc.configure(annex?cfg:{...cfg,[vcodec]:undefined});
+        for await(const s of frames(i,u0,u1,cfg.width,cfg.height,{rotation:0})){
+          const init={timestamp:Math.round(s.t*1e6),duration:Math.round(s.dur*1e6)};
+          let f; if(s.frame){const c=await sameColor(s.frame,color);f=new VideoFrame(c,init);c.close()}else f=new VideoFrame(s.cv,init);
+          enc.encode(f,{keyFrame:n++%60===0});f.close();
+          while(enc.encodeQueueSize>4&&!err)await new Promise(r=>setTimeout(r,5));
+          if(err)throw err; while(q.length)yield give(q.shift(),once());
+        }
+        await enc.flush();enc.close();if(err)throw err;while(q.length)yield give(q.shift(),once());
+        if(annex) sets=paramSets(vcodec,C[i].vc.description); // restore them before the next copied key frame
+      }
+      for(const [i,x] of C.entries()){
+        const from=x.in0(), u0=kind==='cross'?Din(i):0;
         if(reenc){
-          for await(const s of new M.VideoSampleSink(x.vt).samples(from,x.out)){
-            const t=T[i]+Math.max(0,s.timestamp-from)/S;
-            const slot=Math.round(t*fps); // when sped up, keep the source frame rate
-            if(s.timestamp<x.out-1e-4&&(S<=1||slot>last)){g.fillStyle='#000';g.fillRect(0,0,W,H);s.drawWithFit(g,{fit:'contain'});
-              const f=new M.VideoSample(cv,{timestamp:t,duration:s.duration/S});last=slot;
-              yield {t,add:async()=>{await vs.add(f);f.close()}}}
-            s.close();}
-        }else{const sink=new M.EncodedPacketSink(x.vt);
-          let p=(from>0?await sink.getKeyPacket(from+.001,{verifyKeyPackets:true}):null)??await sink.getFirstPacket();
-          let meta={decoderConfig:x.vc};
-          for(;p&&!(x.cut&&p.sequenceNumber>x.cut.seq);p=await sink.getNextPacket(p)){
-            if(p.timestamp<from-1e-4)continue; // open GOP leading frames
-            const t=T[i]+Math.max(0,p.timestamp-from)/S, q=p.clone({timestamp:t,duration:p.duration/S}), m=meta;meta=undefined;
-            yield {t,add:()=>vs.add(q,m)};
-          }}
+          for await(const s of frames(i,u0,lens[i],W,H,{})){
+            const slot=Math.round(s.t*fps); if(S>1&&slot<=last)continue; last=slot; // keep the source frame rate
+            const f=new M.VideoSample(s.cv,{timestamp:s.t,duration:s.dur});
+            yield {t:s.t,add:async()=>{await vs.add(f);f.close()}};
+          }
+          continue;
+        }
+        const sink=new M.EncodedPacketSink(x.vt), v={verifyKeyPackets:true};
+        let p=(from>0?await sink.getKeyPacket(from+.001,v):null)??await sink.getFirstPacket(), stopKey=null;
+        if(Din(i)){ // copy may start only at the first key frame after the transition
+          const lim=from+Din(i)*S-1e-4; while(p&&p.timestamp<lim)p=await sink.getNextKeyPacket(p,v);
+        }
+        if(Dout(i)){const k=await sink.getKeyPacket(x.out-Dout(i)*S,v); stopKey=k;
+          if(!p||!k||k.timestamp<=p.timestamp){yield* encode(i,u0,lens[i]);continue}}
+        if(!p||p.timestamp>=x.out-1e-3){yield* encode(i,u0,lens[i]);continue}
+        const uStart=(p.timestamp-from)/S; if(Din(i)&&uStart>u0+1e-4) yield* encode(i,u0,uStart);
+        const minT=p.timestamp; let first=true;
+        for(;p&&!(x.cut&&p.sequenceNumber>x.cut.seq)&&!(stopKey&&p.sequenceNumber>=stopKey.sequenceNumber);p=await sink.getNextPacket(p)){
+          if(p.timestamp<minT-1e-4)continue;
+          let data=p.data;
+          if(sets&&first){const head=joinNals(sets);data=new Uint8Array(head.length+p.data.length);data.set(head);data.set(p.data,head.length);sets=null}
+          first=false;
+          const q=p.clone({data,timestamp:T[i]+Math.max(0,p.timestamp-from)/S,duration:p.duration/S});
+          yield give(q,once());
+        }
+        if(stopKey) yield* encode(i,(stopKey.timestamp-from)/S,lens[i]);
       }
     }
     async function* audio(){
-      let meta=copyA&&{decoderConfig:C[0].ac}, end=0;
+      let meta=copyA&&{decoderConfig:C[0].ac}, end=0, carry=null;
       for(const [i,x] of C.entries()){
         if(copyA){const sink=new M.EncodedPacketSink(x.at), from=x.in0();
           let p=(from>0?await sink.getPacket(from):null)??await sink.getFirstPacket();
@@ -1658,9 +1758,19 @@ async function runExport(){
             const t=Math.max(end,T[i]+p.timestamp-from);end=t+p.duration;
             const q=p.clone({timestamp:t}),m=meta;meta=undefined;yield {t,add:()=>as.add(q,m)};
           }
-        }else{const ch=await clipPcm(x,S,sr,nc,gain*x.vol), n=ch[0].length;
+        }else{let ch=await clipPcm(x,S,sr,nc,gain*x.vol);
+          const len0=ch[0].length, ni=Math.min(len0,Math.round(Din(i)*sr)), no=Math.min(len0,Math.round(Dout(i)*sr));
+          let head=0;
+          if($('afade').checked){
+          for(const d of ch){for(let j=0;j<ni;j++)d[j]*=j/ni;for(let j=0;j<no;j++)d[len0-1-j]*=j/no}
+          if(carry){ch.forEach((d,k)=>{for(let j=0;j<carry[k].length&&j<d.length;j++)d[j]=Math.max(-1,Math.min(1,d[j]+carry[k][j]))});carry=null}
+          if(kind==='cross'&&no){carry=ch.map(d=>d.slice(len0-no));ch=ch.map(d=>d.subarray(0,len0-no))}
+          }else if(kind==='cross'){ // no fading: switch from one sound to the other in the middle of the dissolve
+            head=Math.floor(ni/2); ch=ch.map(d=>d.subarray(head,len0-Math.ceil(no/2)));
+          }
+          const n=ch[0].length;
           for(let j=0;j<n;j+=4096){const len=Math.min(4096,n-j),data=new Float32Array(len*nc);ch.forEach((d,k)=>data.set(d.subarray(j,j+len),k*len));
-            const t=T[i]+j/sr;yield {t,add:async()=>{const s=new M.AudioSample({data,format:'f32-planar',numberOfChannels:nc,sampleRate:sr,timestamp:t});await as.add(s);s.close()}}}
+            const t=T[i]+(head+j)/sr;yield {t,add:async()=>{const s=new M.AudioSample({data,format:'f32-planar',numberOfChannels:nc,sampleRate:sr,timestamp:t});await as.add(s);s.close()}}}
         }
       }
     }
