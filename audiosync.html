@@ -240,6 +240,7 @@
     color: var(--ink);
     line-height: 1.25;
   }
+  .slot-title b { font-weight: inherit; }
   .slot-title span {
     margin-left: 8px;
     font-family: var(--mono);
@@ -997,6 +998,14 @@
   #stbar.warn { background: rgba(255,251,235,.75); }
   #stbar.success { background: rgba(236,253,245,.75); }
   #stbar .status-msg { flex: 0 1 auto; }
+  .slot-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .switch { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .switch input { appearance: none; -webkit-appearance: none; position: relative; width: 32px; height: 18px; margin: 0; flex-shrink: 0; border-radius: 999px; background: var(--border-strong); cursor: pointer; transition: background-color 150ms ease; }
+  .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(28,25,23,.3); transition: transform 150ms ease; }
+  .switch input:checked { background: var(--accent); }
+  .switch input:checked::after { transform: translateX(14px); }
+  main.solo #rowMic, main.solo #resizeMicWave, main.solo #syncTools, main.solo #legAnchor, main.solo #aPick { display: none; }
+  main.solo #rowVideo .vol-rail > * { visibility: hidden; }
   .lm { margin-top: 8px; padding: 3px; border: 4px solid transparent; border-radius: 7px; display: grid; gap: 3px; }
   .lm-row { position: relative; height: 7px; border-radius: 2px; overflow: hidden; background: #e7e5e4; }
   .lm-fill { position: absolute; inset: 0; clip-path: inset(0 100% 0 0);
@@ -1051,14 +1060,17 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>
           </div>
           <div class="slot-meta">
-            <div class="slot-title">External audio<span id="aMeta"></span></div>
+            <div class="slot-title"><b id="aTitle">External audio</b><span id="aMeta"></span></div>
             <div id="aName" class="slot-sub">Mic track (WAV, Opus, OGG, MP3)</div>
           </div>
         </div>
-        <label class="btn-outline">
-          <span id="aBtn">Choose</span>
-          <input type="file" id="fa" accept="audio/*,.wav,.opus,.ogg,.mp3" class="sr-only" aria-label="Choose external audio file">
-        </label>
+        <div class="slot-actions">
+          <label class="switch" title="Work with the video alone: trim, speed and master level"><input type="checkbox" id="solo" role="switch">Use audio from video</label>
+          <label class="btn-outline" id="aPick">
+            <span id="aBtn">Choose</span>
+            <input type="file" id="fa" accept="audio/*,.wav,.opus,.ogg,.mp3" class="sr-only" aria-label="Choose external audio file">
+          </label>
+        </div>
       </div>
     </section>
 
@@ -1116,7 +1128,7 @@
 
       <!-- Sync, Trim, and Zoom Toolbar placed BELOW the tracks -->
       <div class="tl-toolbar">
-        <div class="tl-group">
+        <div class="tl-group" id="syncTools">
           <div class="segmented" role="group" aria-label="Alignment step">
             <button type="button" id="s1" class="on" disabled>1. Align start</button>
             <button type="button" id="s2" disabled>2. Fit end</button>
@@ -1157,11 +1169,11 @@
           <span aria-hidden="true">·</span>
           <span>Drag borders to resize height</span>
           <span aria-hidden="true">·</span>
-          <span>Mic: yellow &gt; −6 dB, red clip</span>
+          <span id="legLevel">Mic: yellow &gt; −6 dB, red clip</span>
         </div>
         <div class="tl-legend">
           <span class="leg-mark"><i class="leg-line-red" aria-hidden="true"></i> Playhead</span>
-          <span class="leg-mark"><i class="leg-line-anchor" aria-hidden="true"></i> Anchor lock</span>
+          <span class="leg-mark" id="legAnchor"><i class="leg-line-anchor" aria-hidden="true"></i> Anchor lock</span>
         </div>
       </div>
     </section>
@@ -1244,7 +1256,7 @@
           <div class="dl-row"><dt>Linear gain</dt><dd id="linGain" class="mono">100%</dd></div>
           <div class="dl-row"><dt>Level mode</dt><dd id="lvlMode">Unity (0 dB)</dd></div>
         </dl>
-        <p class="helper-note">Saved file keeps external mic audio only at the Master level (re-encoded if not 0 dB). Camera and Mic track sliders affect live playback only.</p>
+        <p class="helper-note" id="lvlNote">Saved file keeps external mic audio only at the Master level (re-encoded if not 0 dB). Camera and Mic track sliders affect live playback only.</p>
       </div>
 
       <div class="insp-col">
@@ -1271,7 +1283,7 @@
   <footer>
     <div class="footer-inner">
       <span>All video and audio processing runs locally inside your browser.</span>
-      <span>Space play/pause · Wheel zoom · Drag mic track to align</span>
+      <span id="footHint">Space play/pause · Wheel zoom · Drag mic track to align</span>
     </div>
   </footer>
 </div>
@@ -1296,6 +1308,9 @@ const speed = () => SPEEDS[+$('spd').value];
 const fmtSpeed = (s) => s.toFixed(3).replace(/0$/, '');
 let cut1 = 0, cut2 = Infinity;
 let V = null, A = null;
+let ext = null, solo = false, kept = null, extFmt = 'opus'; // external recording; A is what gets mixed in
+// in solo mode the video's own audio stands in for the external recording (offset 0, speed 1)
+const pickA = () => !solo ? ext : V && !V.bad ? { file: V.file, at: V.at, dur: V.dur, lo: V.lo, hi: V.hi, peak: V.peak } : null;
 let c = 0, span = 10, off = 0, k = 1, av = 0, end = false;
 let ac = null, gm = null, gv = null, ga = null;
 let playing = false, prev = false, busy = false;
@@ -1338,7 +1353,7 @@ function updateReadouts() {
   const S = speed(), G = +$('gm').value;
   $('apl').textContent = applied && applied.key === applyKey() ? 'Applied ✓' : 'Apply';
   $('vidMode').textContent = cutMode === 'full' ? 'Re-encode the whole video' : cutMode === 'smart' ? 'Re-encode the start, copy the rest' : 'Stream copy (no re-encode)';
-  $('audMode').textContent = S !== 1 || G !== 1 ? 'Re-encode with changes' : 'Copy if format matches';
+  $('audMode').textContent = solo && V && !V.at ? (V.bad ? 'Unsupported audio' : 'No audio track') : S !== 1 || G !== 1 ? 'Re-encode with changes' : $('fmt').value === 'orig' ? 'Copy (no re-encode)' : 'Copy if format matches';
   $('linGain').textContent = Math.round(G * 100) + '%';
   $('lvlMode').textContent = G === 1 ? 'Unity (0 dB)' : G === 0 ? 'Muted output' : 'Scaled on export';
   const dbEl = $('db');
@@ -1357,11 +1372,18 @@ function ready() {
   $('g0').disabled = +$('gm').value === 1;
   $('apl').disabled = !hasBoth || speed() === 1;
   $('screen').classList.toggle('has-video', hasV);
+  $('gm').disabled = solo && hasV && !V.at;
+  if ($('gm').disabled) $('g0').disabled = true;
   updateReadouts();
 }
 
 function info() {
   if (busy) return;
+  if (solo) {
+    if (!V) return say('Choose a video file to begin.');
+    if (V.bad) return say(`${V.note} Turn off “Use audio from video” to add an external recording.`, 'warn');
+    return say(`Video only${V.at ? '' : ' (no audio track)'}. Trim, speed${V.at ? ' and master level' : ''}. Window ${fmtSpan(span)}, position ${c.toFixed(3)} s.`);
+  }
   if (!V && !A) return say('Choose a video file and an external audio recording to begin.');
   if (!V) return say('External audio loaded. Now choose a video file.');
   if (!A) return say(V.at ? 'Video loaded. Now choose the external audio recording.' : `${V.note} Now choose the external audio recording.`, !V.at ? 'warn' : 'neutral');
@@ -1379,9 +1401,11 @@ async function load(file, isVideo) {
   const vt = isVideo ? await input.getPrimaryVideoTrack() : null;
   if (isVideo && !vt) throw Error('the file has no video track');
   let at = await input.getPrimaryAudioTrack(), note = '';
+  let bad = false;
   if (at && !(await at.canDecode())) {
     if (!isVideo) throw Error('the browser cannot decode this audio format');
     at = null;
+    bad = true;
     note = 'The browser cannot decode the video’s audio track.';
   }
   if (!at && !isVideo) throw Error('the file has no audio track');
@@ -1417,7 +1441,7 @@ async function load(file, isVideo) {
       s.close();
     }
   }
-  return { file, at, vt, dur, lo, hi, peak, note };
+  return { file, at, vt, dur, lo, hi, peak, note, bad };
 }
 
 async function openFile(file, isV) {
@@ -1438,12 +1462,14 @@ async function openFile(file, isV) {
       $('vMeta').textContent = `${clock(t.dur)} · ${fmtSize(file.size)}`;
       $('vBtn').textContent = 'Replace';
     } else {
-      A = t;
+      if (solo) setSolo(false);
+      ext = t;
       $('slotA').classList.add('loaded');
       $('aName').textContent = file.name;
       $('aMeta').textContent = `${clock(t.dur)} · ${fmtSize(file.size)}`;
       $('aBtn').textContent = 'Replace';
     }
+    A = pickA(); kept = null;
     off = 0; k = 1; av = 0; cut1 = 0; cut2 = Infinity; cutMode = null; $('ask').hidden = true;
     setMode(false);
     lock(false);
@@ -1457,6 +1483,31 @@ async function openFile(file, isV) {
   }
 }
 
+function setSolo(on) {
+  if (on === solo) return;
+  stop(); unapply();
+  if (on) kept = { off, k, av, end };
+  solo = on; $('solo').checked = on;
+  $('main').classList.toggle('solo', on);
+  const fmt = $('fmt');
+  if (on) { extFmt = fmt.value; fmt.prepend(new Option('Original audio format', 'orig')); fmt.value = 'orig'; }
+  else { fmt.querySelector('[value=orig]').remove(); fmt.value = extFmt; }
+  A = pickA();
+  const back = !on && kept;
+  off = back ? kept.off : 0; k = back ? kept.k : 1; av = back ? kept.av : 0; end = back ? kept.end : false;
+  $('aTitle').textContent = on ? 'Audio' : 'External audio';
+  $('aName').textContent = on ? 'Using the video’s own audio track' : ext ? ext.file.name : 'Mic track (WAV, Opus, OGG, MP3)';
+  $('aMeta').textContent = !on && ext ? `${clock(ext.dur)} · ${fmtSize(ext.file.size)}` : '';
+  $('slotA').classList.toggle('loaded', on || !!ext);
+  $('ex').textContent = on ? 'Save video' : 'Save video with new audio';
+  $('legLevel').textContent = (on ? 'Audio' : 'Mic') + ': yellow > −6 dB, red clip';
+  $('lvlNote').textContent = on ? 'Saved file gets the video’s own audio at the Master level (re-encoded if not 0 dB).'
+    : 'Saved file keeps external mic audio only at the Master level (re-encoded if not 0 dB). Camera and Mic track sliders affect live playback only.';
+  $('footHint').textContent = 'Space play/pause · Wheel zoom' + (on ? '' : ' · Drag mic track to align');
+  $('ask').hidden = $('ask').hidden || !V;
+  volumes(); setMode(end); ready(); info();
+}
+$('solo').onchange = (e) => setSolo(e.target.checked);
 $('fv').onchange = (e) => { openFile(e.target.files[0], true); e.target.value = ''; };
 $('fa').onchange = (e) => { openFile(e.target.files[0], false); e.target.value = ''; };
 for (const [id, isV] of [['slotV', true], ['slotA', false], ['screen', true]]) {
@@ -1673,8 +1724,9 @@ function drawOverview(from) {
 
 function draw() {
   const from = c - span / 2, to = c + span / 2;
-  wave($('cv'), V, (v) => v, '#94a3b8', V && !V.at ? 'Camera audio (none)' : 'Camera audio · drag to scroll', from, to, false, true, 'Load a video file to inspect camera reference audio');
-  wave($('ce'), A, (v) => off + k * v, '#334155', end ? 'External mic · drag to fit end' : 'External mic · drag to shift', from, to, true, false, 'Load an external microphone recording (WAV, Opus, OGG, MP3)');
+  const name = solo ? 'Video audio' : 'Camera audio';
+  wave($('cv'), V, (v) => v, solo ? '#334155' : '#94a3b8', V && !V.at ? name + ' (none)' : name + ' · drag to scroll', from, to, solo, true, solo ? (V ? 'No audio in this video' : 'Load a video file to begin') : 'Load a video file to inspect camera reference audio');
+  if (!solo) wave($('ce'), A, (v) => off + k * v, '#334155', end ? 'External mic · drag to fit end' : 'External mic · drag to shift', from, to, true, false, 'Load an external microphone recording (WAV, Opus, OGG, MP3)');
   drawOverview(from);
 }
 
@@ -1877,8 +1929,8 @@ function volumes() {
   if (gv) {
     gm.gain.value = +$('gm').value;
     if (mg) mg.gain.value = +$('gm').value;
-    gv.gain.value = prev || applied ? 0 : muted.gv ? 0 : +$('gv').value;
-    ga.gain.value = muted.ga ? 0 : +$('ga').value;
+    gv.gain.value = solo || prev || applied || muted.gv ? 0 : +$('gv').value;
+    ga.gain.value = solo ? 1 : muted.ga ? 0 : +$('ga').value;
   }
 }
 for (const [b, id] of [['mv', 'gv'], ['ma', 'ga']]) {
@@ -1981,17 +2033,22 @@ $('pv').onclick = async () => {
     const pvs = +$('pvs').value >= 1 ? +$('pvs').value : ($('pvs').value = 10);
     const a = off + k * from, b = Math.min(a + pvs * S, off + k * Math.min(cut2, V.dur));
     say('Preparing preview…', 'neutral', 0);
-    let r = await mic(a, b); if (S !== 1) r = await stretch(r, 1 / S);
-    const buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
-    r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    let buffer = null;
+    if (A.at) {
+      let r = await mic(a, b); if (S !== 1) r = await stretch(r, 1 / S);
+      buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
+      r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    }
     seek(from); await new Promise((ok) => setTimeout(ok, 200));
     lock(false); vid.playbackRate = S / k; prev = playing = true; gv.gain.value = 0;
     await vid.play();
-    const node = ac.createBufferSource(); node.buffer = buffer; node.connect(bus); node.start(); nodes.push(node);
-    node.onended = () => { if (prev && nodes.includes(node)) stop(); };
+    if (buffer) {
+      const node = ac.createBufferSource(); node.buffer = buffer; node.connect(bus); node.start(); nodes.push(node);
+      node.onended = () => { if (prev && nodes.includes(node)) stop(); };
+    }
     setPlayBtn(true, 'stop');
-    say(`Previewing ×${fmtSpeed(S)}${S === 1 ? '' : ' with R' + $('eng').value}.`);
-    const tick = () => { if (!prev) return; if (!vid.seeking) { c = vid.currentTime; show(); } requestAnimationFrame(tick); };
+    say(`Previewing ×${fmtSpeed(S)}${S === 1 || !buffer ? '' : ' with R' + $('eng').value}.`);
+    const tick = () => { if (!prev) return; if (!vid.seeking) { c = vid.currentTime; show(); } if (!buffer && (vid.ended || c >= from + (b - a))) return stop(); requestAnimationFrame(tick); };
     tick();
   } catch (e) { stop(); say('Preview failed: ' + e.message, 'warn'); }
   lock(false);
@@ -2005,10 +2062,13 @@ $('apl').onclick = async () => {
   audioInit(); ac.resume(); lock(true);
   try {
     const S = speed(), key = applyKey(), a = off + k * cut1, b = off + k * Math.min(cut2, V.dur);
-    say('Reading audio…', 'neutral', 0);
-    const r = await stretch(await mic(a, b), 1 / S);
-    const buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
-    r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    let buffer = null;
+    if (A.at) {
+      say('Reading audio…', 'neutral', 0);
+      const r = await stretch(await mic(a, b), 1 / S);
+      buffer = ac.createBuffer(r.ch.length, r.ch[0].length, r.sr);
+      r.ch.forEach((d, i) => buffer.copyToChannel(d, i));
+    }
     applied = { buffer, S, a, key };
     volumes(); show();
     say(`×${fmtSpeed(S)} applied to the whole clip. Press Play to listen; ×1 returns the original track.`, 'success');
@@ -2020,6 +2080,7 @@ function silence() { token++; nodes.forEach((n) => { try { n.stop(); } catch {} 
 async function feed() {
   silence(); const my = token; if (!A || vid.paused) return;
   if (applied && applied.key !== applyKey()) { unapply(); show(); say('Sync, trim or speed settings changed. Press Apply again.', 'warn'); }
+  if (!A.at) { vid.playbackRate = applied ? applied.S : 1; return; }
   if (applied) {
     const { buffer, S, a } = applied, t0 = ac.currentTime + 0.15, a0 = off + k * vid.currentTime + S * 0.15;
     const pos = (a0 - a) / S, n = ac.createBufferSource();
@@ -2228,24 +2289,31 @@ async function runExport() {
   if (!V || !A || busy) return;
   stop(); lock(true); say('Preparing export…', 'neutral', 0);
   try {
-    const pcm = A.at.codec ?? (await A.at.getCodec()), fmt = $('fmt').value, srcPcm = String(pcm).startsWith('pcm');
-    const gain = +$('gm').value, S = speed(), isPcm = S !== 1 || gain !== 1 || !(fmt === 'wav' ? srcPcm : pcm === fmt);
+    const pcm = A.at ? await A.at.getCodec() : null, srcPcm = String(pcm).startsWith('pcm');
+    const gain = +$('gm').value, S = speed();
+    let fmt = $('fmt').value;
+    if (fmt === 'orig') { // keep the source codec; if it must be re-encoded, stay as close as the browser allows
+      if (srcPcm) fmt = 'wav';
+      else if (S === 1 && gain === 1) fmt = pcm;
+      else fmt = pcm === 'mp3' ? 'mp3' : pcm === 'aac' && await M.canEncodeAudio('aac', { bitrate: 192000 }) ? 'aac' : 'opus';
+    }
+    const isPcm = !!A.at && (S !== 1 || gain !== 1 || !(fmt === 'wav' ? srcPcm : pcm === fmt));
     const codec = fmt === 'wav' ? (srcPcm ? 'pcm-s24' : 'pcm-s16') : fmt;
     const vcodec = await V.vt.getCodec(), format = fmt === 'wav' ? new M.MovOutputFormat() : new M.Mp4OutputFormat();
     const out = new M.Output({ format, target: new M.BufferTarget() });
-    const vs = new M.EncodedVideoPacketSource(vcodec), as = isPcm ? new M.AudioSampleSource({ codec, bitrate: 320000 }) : new M.EncodedAudioPacketSource(await A.at.getCodec());
+    const vs = new M.EncodedVideoPacketSource(vcodec), as = !A.at ? null : isPcm ? new M.AudioSampleSource({ codec, bitrate: fmt === 'aac' ? 192000 : 320000 }) : new M.EncodedAudioPacketSource(pcm);
     if (isPcm && fmt === 'mp3' && !(await M.canEncodeAudio('mp3'))) {
       const x = await import('https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@1.66.7/dist/bundles/mediabunny-mp3-encoder.min.mjs');
       x.registerMp3Encoder();
     }
     if (isPcm && fmt === 'opus' && !(await M.canEncodeAudio('opus', { bitrate: 320000 }))) throw Error('this browser cannot encode Opus, choose MP3');
-    out.addVideoTrack(vs, { rotation: await V.vt.getRotation() }); out.addAudioTrack(as); await out.start();
+    out.addVideoTrack(vs, { rotation: await V.vt.getRotation() }); if (as) out.addAudioTrack(as); await out.start();
 
-    const aSink = new M.EncodedPacketSink(A.at);
+    const aSink = A.at && new M.EncodedPacketSink(A.at);
     const first = await V.vt.getFirstTimestamp(), from = cut1, o = off + k * from;
     const cut = cut2 < V.dur ? await endOf(cut2) : null, stopAt = cut ? cut.time : V.dur, end = off + k * stopAt;
-    let ap = (o > 0 ? await aSink.getPacket(o) : null) ?? (await aSink.getFirstPacket());
-    const base = o > 0 && !isPcm ? ap.timestamp : o;
+    let ap = aSink ? (o > 0 ? await aSink.getPacket(o) : null) ?? (await aSink.getFirstPacket()) : null;
+    const base = o > 0 && !isPcm && ap ? ap.timestamp : o;
 
     async function* encoded() {
       for await (const s of new M.AudioSampleSink(A.at).samples(Math.max(0, o), end)) {
@@ -2280,7 +2348,7 @@ async function runExport() {
 
     const pcmIt = isPcm ? (S !== 1 ? stretched() : encoded()) : null;
     if (isPcm) ap = (await pcmIt.next()).value ?? null;
-    let aMeta = { decoderConfig: await A.at.getDecoderConfig() };
+    let aMeta = A.at && { decoderConfig: await A.at.getDecoderConfig() };
     const vit = videoPackets(from, stopAt, cut), nextV = async () => (await vit.next()).value ?? null;
     let item = await nextV(), vp = item?.p ?? null, n = 0;
     const vTime = (p) => (p.timestamp <= Math.max(first, from) ? 0 : Math.max(0, k * (p.timestamp - from) + o - base) / S);
@@ -2302,7 +2370,7 @@ async function runExport() {
     }
     await out.finalize();
     const a = document.createElement('a');
-    const name = V.file.name.replace(/\.\w+$/, '') + '_sync' + (S !== 1 ? '_x' + fmtSpeed(S) : '') + (fmt === 'wav' ? '.mov' : '.mp4');
+    const name = V.file.name.replace(/\.\w+$/, '') + (solo ? '_edit' : '_sync') + (S !== 1 ? '_x' + fmtSpeed(S) : '') + (fmt === 'wav' ? '.mov' : '.mp4');
     a.href = URL.createObjectURL(new Blob([out.target.buffer])); a.download = name; a.textContent = 'Download ' + name; a.click();
     $('stbar').className = 'statusbar success';
     $('progWrap').hidden = true;
