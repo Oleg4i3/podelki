@@ -1022,6 +1022,9 @@
   .ask button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .strip{display:flex;gap:8px;overflow-x:auto;padding:8px;background:var(--well);border-top:1px solid var(--border)}
   .strip:empty{display:none}
+  section.card:has(.tracks-stack){border-radius:12px 12px 0 0}
+  section.inspector{margin-top:-13px;border-radius:0 0 12px 12px}
+  .insp-col{padding-top:6px;gap:10px} .tl-toolbar{padding:4px 10px} #lm{margin-top:0}
   .clip{position:relative;flex:0 0 168px;height:95px;border-radius:8px;border:2px solid transparent;background:#292524 center/cover border-box;color:#fff;cursor:grab;overflow:hidden}
   .strip .clip.on{border:4px solid #16a34a;box-shadow:0 0 0 1px #16a34a} .clip.bad{border-color:#d97706;border-style:dashed} 
   .strip.dragging .clip{transition:transform .22s ease,opacity .22s ease}
@@ -1065,15 +1068,15 @@
       <div id="strip" class="strip" aria-label="Clips in joining order"></div>
       <div id="resizeVideo" class="resizer" role="separator" aria-orientation="horizontal" aria-label="Resize video preview height" title="Drag to resize video height (double-click to reset)"></div>
 
-<div class="tracks-stack"><div class="track-row overview-row"><canvas id="ov"></canvas><div class="vol-rail overview-cap">Monitor</div><div class="vol-rail overview-cap">Clip</div></div><div id="rowVideo" class="track-row"><canvas id="cv"></canvas>
+<div class="tracks-stack"><div class="track-row overview-row"><canvas id="ov"></canvas><div class="vol-rail overview-cap">Monitor</div><div class="vol-rail overview-cap" style="flex-direction:column;gap:1px;line-height:12px">Clip<button type="button" id="c0" class="mute-btn" style="height:20px;width:52px" title="Reset clip volume">0 dB</button></div></div><div id="rowVideo" class="track-row"><canvas id="cv"></canvas>
           <div class="vol-rail">
             <span id="gvPct" class="vol-pct mono">100%</span>
             <div class="vol-slider-box">
               <input type="range" id="gv" class="vslider slate" min="0" max="1.5" step="0.01" value="1" aria-label="Preview volume">
             </div>
-            <button type="button" id="mv" class="mute-btn" disabled>Mute</button>
+            
           </div>
-        <div class="vol-rail"><span id="cvPct" class="vol-pct accent mono">100%</span><div class="vol-slider-box"><input type="range" id="cvl" class="vslider" min="0" max="3" step="0.01" value="1" aria-label="Current clip volume" title="Volume of the current clip (saved to the file)"></div><button type="button" id="c0" class="mute-btn" title="Reset clip volume">Clip</button></div></div>
+        <div class="vol-rail"><span id="cvPct" class="vol-pct accent mono">0.0 dB</span><div class="vol-slider-box"><input type="range" id="cvl" class="vslider" min="-40" max="14" step="0.5" value="0" aria-label="Current clip volume" title="Volume of the current clip (saved to the file)"></div></div></div>
 
 <div id="resizeVideoWave" class="resizer"></div></div><div class="tl-toolbar">        <div class="tl-group">
           <div class="btn-group" role="group" aria-label="Trim at playhead">
@@ -1157,13 +1160,13 @@
         </div>
         <div>
           <label for="gm" class="sr-only">Master audio gain</label>
-          <input type="range" id="gm" class="hslider" min="0" max="2" step="0.01" value="1">
-          <div class="scale-labels mono"><span>−∞</span><span>−6 dB</span><span>0 dB</span><span>+3.5</span><span>+6 dB</span></div>
           <div id="lm" class="lm mono" aria-hidden="true">
             <div class="lm-row"><div class="lm-fill"></div><div class="lm-peak"></div></div>
             <div class="lm-row"><div class="lm-fill"></div><div class="lm-peak"></div></div>
             <div class="lm-scale"><span style="left:0">−60</span><span style="left:80%">−12</span><span style="left:95%">−3</span><span style="left:100%">0</span></div>
           </div>
+          <input type="range" id="gm" class="hslider" min="0" max="2" step="0.01" value="1">
+          <div class="scale-labels mono"><span>−∞</span><span>−6 dB</span><span>0 dB</span><span>+3.5</span><span>+6 dB</span></div>
         </div>
         <dl class="dl-list">
           <div class="dl-row"><dt>Linear gain</dt><dd id="linGain" class="mono">100%</dd></div>
@@ -1391,7 +1394,8 @@ async function load(file){
     s.close();
   }
   const first=Math.max(0,await vt.getFirstTimestamp());
-  const x={id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
+  const fps=Math.round((await vt.computePacketStats(120)).averagePacketRate)||30;
+  const x={fps,id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
     vc:await vt.getDecoderConfig(),ac:a&&await a.getDecoderConfig(),rot:await vt.getRotation(),
     w:await vt.getDisplayWidth(),h:await vt.getDisplayHeight(),
     in0(){return reenc?Math.max(this.s,this.first):this.k}};
@@ -1454,7 +1458,7 @@ $('strip').ondrop=e=>{e.preventDefault();if(!drag)return addFiles(e.dataTransfer
 function reorder(i,j){stop();const x=C[sel];C.splice(j,0,...C.splice(i,1));sel=C.indexOf(x);cur=null;refresh();goTo(offs(sel)+x.in0());info()}
 function refresh(){
   const has=C.length>0;
-  ['zi','zo','zf','mv','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
+  ['zi','zo','zf','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
   $('screen').classList.toggle('has-video',has);
   $('sp1').disabled=speed()===1; $('g0').disabled=+$('gm').value===1;
   if(reenc&&!has) reenc=false;
@@ -1485,40 +1489,41 @@ function goTo(t){
 function draw(cv,from,to,ruler){
   const d=Math.min(devicePixelRatio||1,2), w=Math.max(1,Math.round(cv.clientWidth*d)), h=Math.max(1,Math.round(cv.clientHeight*d));
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
-  const g=cv.getContext('2d'), X=t=>(t-from)/(to-from)*w, rh=ruler?Math.round(22*d):0, mid=rh+(h-rh)/2;
+  const g=cv.getContext('2d'), rh=ruler?Math.round(22*d):0, mid=rh+(h-rh)/2;
   g.fillStyle='#fff';g.fillRect(0,0,w,h);
   if(!C.length){g.fillStyle='#a8a29e';g.font=`${12*d}px sans-serif`;g.textAlign='center';g.fillText('Add clips to see the timeline',w/2,mid);g.textAlign='left';return}
-  const peak=Math.max(1000,...C.map(x=>x.peak)), s=(h-rh)*.44/peak;
+  // one column = one fixed slice of time, so scrolling moves whole columns and nothing shimmers
+  const dt=(to-from)/w, K0=Math.floor(from/dt), X=t=>Math.round(t/dt)-K0;
+  const peak=Math.max(1000,...C.map(x=>x.peak)), s=(h-rh)*.44/peak, master=+$('gm').value;
   let o=0;
   for(const [i,x] of C.entries()){
-    const a=Math.max(0,Math.floor(X(o))), b=Math.min(w,Math.ceil(X(o+x.dur)));
-    g.fillStyle=i===sel?'#334155':'#94a3b8';
-    for(let px=a;px<b;px++){
-      const p=Math.max(0,Math.floor((from+px/w*(to-from)-o)*R)), q=Math.max(p+1,Math.floor((from+(px+1)/w*(to-from)-o)*R));
+    const end=Math.min(K0+w+1,Math.ceil((o+x.dur)/dt-.5));
+    // main track: absolute scale as it will be saved (clip × master); overview: normalised
+    const v=x.vol*master, sc=ruler?(h-rh)*.46/32767*v:s*x.vol;
+    for(let n=Math.max(K0,Math.ceil(o/dt-.5));n<end;n++){
+      const p=Math.max(0,Math.floor((n*dt-o)*R)), q=Math.max(p+1,Math.floor(((n+1)*dt-o)*R));
       let mn=0,mx=0;for(let j=p;j<q&&j<x.lo.length;j++){if(x.lo[j]<mn)mn=x.lo[j];if(x.hi[j]>mx)mx=x.hi[j]}
-        // main track: absolute scale as it will be saved (clip × master); overview: normalised
-      const v=x.vol*+$('gm').value, lv=Math.max(mx,-mn)*v, k=ruler?(h-rh)*.46/32767*v:s*x.vol;
+      const lv=Math.max(mx,-mn)*v, y=Math.round(Math.max(rh,mid-mx*sc));
       g.fillStyle=lv>=CLIP_RAW?'#dc2626':lv>=WARN_RAW?'#eab308':i===sel?'#334155':'#94a3b8';
-      const y=Math.max(rh,mid-mx*k);
-      g.fillRect(px,y,1,Math.max(1,Math.min(h,mid-mn*k)-y));
+      g.fillRect(n-K0,y,1,Math.max(1,Math.round(Math.min(h,mid-mn*sc))-y));
     }
     g.fillStyle='rgba(28,25,23,.12)';
-    for(const [u,v] of [[0,x.in0()],[x.out,x.dur]]) if(v>u) g.fillRect(X(o+u),rh,X(o+v)-X(o+u),h-rh);
+    for(const [u,z] of [[0,x.in0()],[x.out,x.dur]]) if(z>u) g.fillRect(X(o+u),rh,X(o+z)-X(o+u),h-rh);
     g.fillStyle='#ea580c';g.fillRect(X(o),rh,2*d,h-rh);
     if(ruler){g.font=`600 ${11*d}px sans-serif`;g.save();g.beginPath();g.rect(X(o),rh,X(o+x.dur)-X(o),20*d);g.clip();g.fillText(`${i+1}. ${x.file.name}`,Math.max(X(o),0)+7*d,rh+14*d);g.restore()}
     o+=x.dur;
   }
   if(ruler){g.fillStyle='#57534e';g.font=`${10*d}px monospace`;
     for(const k of ticksFor(from,to,Math.max(3,Math.floor(w/(d*110))))){g.fillRect(X(k.time),rh-(k.major?6:3)*d,d,(k.major?6:3)*d);if(k.label)g.fillText(k.label,X(k.time)+4*d,12*d)}}
-  else{g.strokeStyle='#ea580c';g.lineWidth=d;const v=c-span/2;g.strokeRect(v/to*w,d,span/to*w,h-2*d)}
-  g.fillStyle='#16a34a';g.fillRect(X(c)-d,0,2.5*d,h);
+  else{g.strokeStyle='#ea580c';g.lineWidth=d;const z=c-span/2;g.strokeRect(z/to*w,d,span/to*w,h-2*d)}
+  g.fillStyle='#16a34a';g.fillRect((ruler?Math.round(w/2):X(c))-d,0,2.5*d,h);
 }
 function clipVol(){
-  const x=C[sel], v=x?x.vol:1; $('cvl').value=v; $('cvl').disabled=!x||!x.at; $('c0').disabled=v===1;
-  $('cvPct').textContent=Math.round(v*100)+'%'; if(cg) cg.gain.value=v;
+  const x=C[sel], v=x?x.vol:1; $('cvl').value=v>0?20*Math.log10(v):-40; $('cvl').disabled=!x||!x.at; $('c0').disabled=v===1;
+  $('cvPct').textContent=fmtDb(v); $('cvl').title=`Current clip volume: ${Math.round(v*100)} % (saved to the file)`; if(cg) cg.gain.value=v;
 }
-$('cvl').oninput=()=>{const x=C[sel];if(!x)return;x.vol=+$('cvl').value;clipVol();show();readouts();say(`Clip ${sel+1} volume ${fmtDb(x.vol)}.`)};
-$('c0').onclick=()=>{$('cvl').value=1;$('cvl').oninput()};
+$('cvl').oninput=()=>{const x=C[sel];if(!x)return;const db=+$('cvl').value;x.vol=db<=-40?0:10**(db/20);clipVol();show();readouts();say(`Clip ${sel+1} volume ${fmtDb(x.vol)}.`)};
+$('c0').onclick=()=>{$('cvl').value=0;$('cvl').oninput()};
 function show(){
   clipVol();
   draw($('cv'),c-span/2,c+span/2,true); draw($('ov'),0,total()||1,false);
@@ -1545,8 +1550,7 @@ $('t0').onclick=()=>{const x=C[at(c)[0]];x.s=0;x.k=x.first;x.out=x.dur;x.cut=nul
 
 function audioInit(){if(ac)return;ac=new AudioContext();ga=ac.createGain();gm=ac.createGain();ga.connect(gm);gm.connect(ac.destination);meterInit();ac.createMediaElementSource(vid).connect(cg=ac.createGain());cg.connect(bus);clipVol()}
 function volumes(){const v=muted?0:+$('gv').value;$('gvPct').textContent=Math.round(v*100)+'%';if(gm){gm.gain.value=+$('gm').value;mg.gain.value=+$('gm').value;ga.gain.value=v}}
-$('gv').oninput=volumes;$('mv').onclick=()=>{muted=!muted;$('mv').classList.toggle('on',muted);$('mv').textContent=muted?'Off':'Mute';volumes()};
-$('gm').oninput=()=>{volumes();refresh()};$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
+$('gv').oninput=volumes;$('gm').oninput=()=>{volumes();refresh()};$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
 $('spd').oninput=()=>{stop();$('spv').textContent='×'+fmtSpeed(speed());refresh()};
 $('sp1').onclick=()=>{$('spd').value=SPEEDS.indexOf(1);$('spd').oninput()};
 $('eng').onchange=()=>{$('r2o').hidden=$('eng').value!=='2';$('r3o').hidden=$('eng').value!=='3'};
@@ -1622,14 +1626,16 @@ async function runExport(){
     }
     await out.start();
     const lens=C.map(x=>(x.out-x.in0())/S), T=lens.map((_,i)=>lens.slice(0,i).reduce((a,b)=>a+b,0)), all=kept();
+    const fps=Math.max(...C.map(x=>x.fps)); let last=-1;
     async function* video(){
       const cv=new OffscreenCanvas(W,H),g=cv.getContext('2d');
       for(const [i,x] of C.entries()){const from=x.in0();
-        if(reenc){let last=-1;
+        if(reenc){
           for await(const s of new M.VideoSampleSink(x.vt).samples(from,x.out)){
             const t=T[i]+Math.max(0,s.timestamp-from)/S;
-            if(s.timestamp<x.out-1e-4&&t-last>=1/65){g.fillStyle='#000';g.fillRect(0,0,W,H);s.drawWithFit(g,{fit:'contain'});
-              const f=new M.VideoSample(cv,{timestamp:t,duration:s.duration/S});last=t;
+            const slot=Math.round(t*fps); // when sped up, keep the source frame rate
+            if(s.timestamp<x.out-1e-4&&(S<=1||slot>last)){g.fillStyle='#000';g.fillRect(0,0,W,H);s.drawWithFit(g,{fit:'contain'});
+              const f=new M.VideoSample(cv,{timestamp:t,duration:s.duration/S});last=slot;
               yield {t,add:async()=>{await vs.add(f);f.close()}}}
             s.close();}
         }else{const sink=new M.EncodedPacketSink(x.vt);
@@ -1683,7 +1689,7 @@ function setupResizer(handleId, targetId, minH, maxH, defaultH, sliderId) {
   const applyHeight = (h) => {
     const cl = Math.max(minH, Math.min(maxH, Math.round(h)));
     target.style.height = cl + 'px';
-    if (slider) slider.style.height = Math.max(24, Math.min(200, cl - 58)) + 'px';
+    if (slider) slider.style.height = Math.max(24, Math.min(200, cl - 36)) + 'px';
     show();
   };
   applyHeight(defaultH);
