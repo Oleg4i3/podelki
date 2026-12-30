@@ -9,7 +9,9 @@ canvas{display:block;width:100%;background:#fff;border:1px solid #c5d0da;touch-a
 #ov{height:48px}#cv,#ce{height:26vh;min-height:130px}
 .r{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
 button,.f{padding:10px 12px;border:1px solid #9fb0bf;border-radius:6px;background:#fff;color:inherit;font:inherit}
-button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}#st{min-height:2.6em;position:sticky;top:0;z-index:5;background:#f7f9fb;padding:4px 6px;margin:0;border-bottom:1px solid #c5d0da;max-height:35vh;overflow:auto}
+button.on,button.m{background:#17557a;color:#fff}input[type=file]{display:none}[inert]{opacity:.5}
+#st progress{display:block;width:100%;height:10px}
+#st{min-height:2.6em;position:sticky;top:0;z-index:5;background:#f7f9fb;padding:4px 6px;margin:0;border-bottom:1px solid #c5d0da;max-height:35vh;overflow:auto}
 @media(orientation:landscape) and (max-height:600px){#st{font-size:13px}}input[type=range]{flex:1;min-width:120px}.r label:not(.f){display:flex;gap:6px;flex:1;min-width:240px;align-items:center}.f{white-space:nowrap}
 button,.f,select{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;box-shadow:0 2px 0 #9fb0bf;transition:transform .05s}
 button:hover:not(:disabled),.f:hover{border-color:#17557a}
@@ -40,6 +42,12 @@ button:focus-visible{outline:3px solid #e08a00}
 <div class="r"><button id="auto">Auto align</button><button data-n="-10">−10 ms</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="10">+10 ms</button><button id="af">Auto fit end</button><button id="rs">Reset speed</button></div>
 <div class="r">Trim at red line:<button id="t1">Start here</button><button id="t2">End here</button><button id="t0">No trim</button></div>
 <div class="r">Saved file: mic audio only, at the Master level (re-encoded if not 0 dB). Phone and Mic sliders affect playback only. Mic wave: yellow above −6 dB, red at clipping.</div>
+<div class="r"><label>Speed<input type="range" id="spd" min="0.7" max="1.5" step="0.01" value="1"></label><span id="spv">×1.00</span><button id="sp1">×1</button></div>
+<div class="r">Stretch engine:<select id="eng" class="f"><option value="3">R3 (finer): strings, voice</option><option value="2">R2 (faster): piano, sharp attacks</option></select><button id="pv">Listen to result</button><label><input type="number" id="pvs" value="10" min="1" step="1" inputmode="numeric" style="width:4.5em"> s</label></div>
+<div class="r" id="r2o">R2 settings: <label>Attacks <select id="r2t"><option value="0">crisp (default)</option><option value="256">mixed</option><option value="512">smooth</option></select></label>
+<label>Detector <select id="r2d"><option value="0">compound (default)</option><option value="1024">percussive</option><option value="2048">soft</option></select></label>
+<label>Window <select id="r2w"><option value="0">standard</option><option value="2097152">long</option><option value="1048576">short</option></select></label>
+<label><input type="checkbox" id="r2p"> no phase lamination</label></div>
 <div class="r">Output audio:<select id="fmt" class="f"><option value="opus">Opus in MP4</option><option value="mp3">MP3 in MP4 (more compatible)</option><option value="wav">WAV (uncompressed) in MOV</option></select></div>
 <div class="r"><label>Master<input type="range" id="gm" min="0" max="2" step="0.01" value="1"></label><span id="db">0.0 dB</span><button id="g0">Reset to 0 dB</button></div>
 <div class="r"><button id="ex" class="m">Save video with new audio</button></div>
@@ -54,7 +62,7 @@ function ready(){
   document.querySelectorAll('button').forEach(b=>{if(b.id!=='zi'&&b.id!=='zo'&&b.id!=='play'&&b.id!=='mv'&&b.id!=='ma'&&!/^t/.test(b.id))b.disabled=!(V&&A);else b.disabled=!V;
     if((b.id==='auto'||b.id==='af')&&V&&!V.at) b.disabled=true});
 }
-const info=()=>say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`+(V&&!V.at?` ${V.note} Auto align is off: drag the lower wave to place your audio.`:''),!!(V&&!V.at));
+const info=()=>busy?null:say(`Offset ${(off*1000).toFixed(0)} ms, video speed ×${(1/k).toFixed(6)}. Window ${span<1?(span*1000).toFixed(0)+' ms':span.toFixed(1)+' s'}, position ${c.toFixed(3)} s.`+(V&&!V.at?` ${V.note} Auto align is off: drag the lower wave to place your audio.`:''),!!(V&&!V.at));
 
 async function load(file,isVideo){
   const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
@@ -220,9 +228,104 @@ $('gv').oninput=$('ga').oninput=volumes;
 $('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
 vid.onclick=()=>$('play').onclick();
 // пробел: играть или пауза, где бы ни был фокус
-addEventListener('keydown',e=>{if(e.code!=='Space'||e.target.tagName==='SELECT')return;e.preventDefault();if(!e.repeat)$('play').onclick()});
+addEventListener('keydown',e=>{if(e.code!=='Space'||e.target.tagName==='SELECT'||e.target.type==='number')return;e.preventDefault();if(!e.repeat)$('play').onclick()});
 addEventListener('keyup',e=>{if(e.code==='Space'&&e.target.tagName!=='SELECT')e.preventDefault()});
 $('gm').oninput=()=>{volumes();$('db').textContent=(20*Math.log10(+$('gm').value)).toFixed(1)+' dB';show()};
+// --- скорость (Rubber Band, GPL v2) ---
+const RB='https://cdn.jsdelivr.net/npm/rubberband-wasm@3.3.0/dist/';
+let prev=false;
+// опции Rubber Band: R3 настроек атак не имеет
+const engineOptions=()=>65536|($('eng').value==='3'?536870912:+$('r2t').value|+$('r2d').value|+$('r2w').value|($('r2p').checked?8192:0));
+const tick0=()=>new Promise(r=>setTimeout(r));
+function progress(label,q){
+  const b=document.createElement('progress'); b.max=100; b.value=q;
+  say(`${label} ${Math.round(q)}%`); $('st').append(b);
+}
+// на время обработки управление заблокировано, чтобы настройки не менялись на ходу
+function lock(v){busy=v;for(const e of document.body.children) if(e.id!=='st') e.inert=v}
+const speed=()=>+$('spd').value;
+$('spd').oninput=()=>{$('spv').textContent='×'+speed().toFixed(2);if(prev)stop()};
+$('sp1').onclick=()=>{$('spd').value=1;$('spd').oninput()};
+for(const id of ['eng','r2t','r2d','r2w','r2p']) $(id).addEventListener('change',()=>{if(prev)stop();$('r2o').hidden=$('eng').value!=='2'});
+$('r2o').hidden=true;
+// звук микрофона на отрезке [a,b] секунд; где записи нет, тишина
+async function mic(a,b){
+  let seen=0;
+  let ch=null,sr=0;
+  for await(const x of new M.AudioSampleSink(A.at).samples(Math.max(0,a),b)){
+    if(!ch){sr=x.sampleRate;ch=Array.from({length:x.numberOfChannels},()=>new Float32Array(Math.round((b-a)*sr)))}
+    const at=Math.round((x.timestamp-a)*sr), skip=Math.max(0,-at), len=Math.min(x.numberOfFrames-skip,ch[0].length-at-skip);
+    if(len>0) ch.forEach((d,i)=>x.copyTo(d.subarray(at+skip,at+skip+len),{planeIndex:i,format:'f32-planar',frameOffset:skip,frameCount:len}));
+    const q=100*(x.timestamp-a)/(b-a); x.close();
+    if(++seen%200===0){progress('Reading audio…',Math.max(0,Math.min(100,q)));await tick0()}
+  }
+  if(!ch) throw Error('no audio in this range');
+  return {ch,sr};
+}
+// Rubber Band работает в отдельном потоке, чтобы страница не замирала
+// офлайн-режим: проход изучения, затем обработка; ratio = новая длительность / старая
+function stretchWorker(RB){
+  onmessage=async({data:{ch,sr,ratio,options}})=>{
+    try{
+      importScripts(RB+'index.umd.min.js');
+      const {RubberBandInterface}=self.rubberband;
+      const R=await RubberBandInterface.initialize(await WebAssembly.compile(await (await fetch(RB+'rubberband.wasm')).arrayBuffer()));
+      const C=ch.length, N=ch[0].length, B=4096, out=Math.round(N*ratio);
+      const st=R.rubberband_new(sr,C,options,ratio,1);
+      const arr=R.malloc(C*4), buf=ch.map((_,i)=>{const q=R.malloc(B*4);R.memWritePtr(arr+i*4,q);return q});
+      const res=ch.map(()=>new Float32Array(out)); let n=0, done=-1;
+      const pull=()=>{for(let av;(av=R.rubberband_available(st))>0;){
+        const got=R.rubberband_retrieve(st,arr,Math.min(av,B)), take=Math.max(0,Math.min(got,out-n));
+        if(take) buf.forEach((q,i)=>res[i].set(R.memReadF32(q,take),n));
+        n+=take;
+      }};
+      R.rubberband_set_expected_input_duration(st,N); R.rubberband_set_max_process_size(st,B);
+      for(const pass of [0,1]) for(let i=0;i<N;i+=B){
+        const len=Math.min(B,N-i), last=i+len>=N?1:0;
+        ch.forEach((d,j)=>R.memWrite(buf[j],d.subarray(i,i+len)));
+        if(pass){R.rubberband_process(st,arr,len,last);pull()} else R.rubberband_study(st,arr,len,last);
+        const q=Math.floor(50*(pass+(i+len)/N)); if(q!==done) postMessage({q:done=q});
+      }
+      pull();
+      postMessage({res},res.map(x=>x.buffer));
+    }catch(e){postMessage({error:String(e.message||e)})}
+  };
+}
+async function stretch({ch,sr},ratio){
+  const url=URL.createObjectURL(new Blob([`(${stretchWorker})(${JSON.stringify(RB)})`],{type:'text/javascript'}));
+  const w=new Worker(url); // обычный, не модульный: модульный из blob не запускается у страницы из файла
+  progress('Loading Rubber Band…',0);
+  try{
+    return await new Promise((ok,fail)=>{
+      w.onerror=e=>fail(Error(e.message||'cannot start the worker'));
+      w.onmessage=({data})=>{
+        if(data.error) fail(Error(data.error)); else if(data.res) ok({ch:data.res,sr});
+        else progress('Changing speed…',data.q);
+      };
+      w.postMessage({ch,sr,ratio,options:engineOptions()},ch.map(x=>x.buffer));
+    });
+  }finally{w.terminate();URL.revokeObjectURL(url)}
+}
+$('pv').onclick=async()=>{
+  if(!V||!A||busy)return; if(playing)stop();
+  audioInit(); ac.resume(); lock(true);
+  try{
+    const S=speed(), from=Math.max(cut1,Math.min(c,Math.min(cut2,V.dur)-1)), a=off+k*from, b=Math.min(a+(+$('pvs').value>=1?+$('pvs').value:($('pvs').value=10))*S,off+k*Math.min(cut2,V.dur));
+    progress('Preparing preview…',0);
+    let r=await mic(a,b); if(S!==1) r=await stretch(r,1/S);
+    const buffer=ac.createBuffer(r.ch.length,r.ch[0].length,r.sr); r.ch.forEach((d,i)=>buffer.copyToChannel(d,i));
+    seek(from); await new Promise(ok=>setTimeout(ok,200));
+    lock(false); vid.playbackRate=S/k; prev=playing=true; gv.gain.value=0;
+    await vid.play();
+    const node=ac.createBufferSource(); node.buffer=buffer; node.connect(ga); node.start(); nodes.push(node);
+    node.onended=()=>{if(prev&&nodes.includes(node))stop()};
+    $('play').textContent='❚❚ Stop';
+    say(`Preview: ×${S.toFixed(2)}${S===1?'':', R'+$('eng').value}.`);
+    const tick=()=>{if(!prev)return;if(!vid.seeking){c=vid.currentTime;show()}requestAnimationFrame(tick)};tick();
+  }catch(e){stop();say('Preview failed: '+e.message,true)}
+  lock(false);
+};
+
 function silence(){token++;nodes.forEach(n=>n.stop());nodes=[];ref=null}
 // внешний звук подаётся кусками, привязанными к часам видео
 async function feed(){
@@ -238,10 +341,10 @@ async function feed(){
   }
 }
 let timer=0;
-function resync(){silence();clearTimeout(timer);timer=setTimeout(()=>{if(playing&&!vid.seeking)feed();else if(playing)resync()},120)}
-function stop(){playing=false;silence();vid.pause();$('play').textContent='▶ Play';$('play').classList.remove('fade')}
+function resync(){if(prev)return stop();silence();clearTimeout(timer);timer=setTimeout(()=>{if(playing&&!vid.seeking)feed();else if(playing)resync()},120)}
+function stop(){if(prev){prev=false;vid.playbackRate=1;volumes()}playing=false;silence();vid.pause();$('play').textContent='▶ Play';$('play').classList.remove('fade')}
 $('play').onclick=()=>{
-  if(playing)return stop(); if(!V)return;
+  if(busy)return; if(playing)return stop(); if(!V)return;
   audioInit(); ac.resume(); playing=true; $('play').textContent='Loading…';
   if(c<cut1||c>=Math.min(cut2,V.dur)-.1)c=cut1; seek(c);
   const was=c;
@@ -318,11 +421,11 @@ $('auto').onclick=()=>{
 
 // Пакеты копируются без перекодирования, меняются только временные метки
 $('ex').onclick=async()=>{
-  if(!V||!A||busy)return; stop(); busy=true; $('ex').disabled=true; say('Saving…');
+  if(!V||!A||busy)return; stop(); lock(true); progress('Saving…',0);
   try{
     const pcm=A.at.codec??await A.at.getCodec(), fmt=$('fmt').value, srcPcm=String(pcm).startsWith('pcm');
     // формат совпадает с исходным: копируем, иначе кодируем
-    const gain=+$('gm').value, isPcm=gain!==1||!(fmt==='wav'?srcPcm:pcm===fmt), codec=fmt==='wav'?(srcPcm?'pcm-s24':'pcm-s16'):fmt;
+    const gain=+$('gm').value, S=speed(), isPcm=S!==1||gain!==1||!(fmt==='wav'?srcPcm:pcm===fmt), codec=fmt==='wav'?(srcPcm?'pcm-s24':'pcm-s16'):fmt;
     const vcodec=await V.vt.getCodec(), format=fmt==='wav'?new M.MovOutputFormat():new M.Mp4OutputFormat();
     const out=new M.Output({format,target:new M.BufferTarget()});
     const vs=new M.EncodedVideoPacketSource(vcodec), as=isPcm?new M.AudioSampleSource({codec,bitrate:320000}):new M.EncodedAudioPacketSource(await A.at.getCodec());
@@ -346,15 +449,28 @@ $('ex').onclick=async()=>{
     const vSink=new M.EncodedPacketSink(V.vt), aSink=new M.EncodedPacketSink(A.at);
     const first=await V.vt.getFirstTimestamp(), from=cut1, o=off+k*from, cut=cut2<V.dur?await endOf(cut2):null, stopAt=cut?cut.time:V.dur, end=off+k*stopAt;
     let ap=(o>0?await aSink.getPacket(o):null)??await aSink.getFirstPacket();
-    const pcmIt=isPcm?encoded():null;
+    async function* stretched(){
+      progress('Reading audio…',0);
+      let r=await mic(o,end);
+      r=await stretch(r,1/S);
+      const C=r.ch.length, total=r.ch[0].length, sr=r.sr;
+      for(let i=0;i<total;i+=4096){
+        const len=Math.min(4096,total-i), data=new Float32Array(len*C);
+        r.ch.forEach((d,j)=>data.set(d.subarray(i,i+len),j*len));
+        for(let q=0;q<data.length;q++) data[q]=Math.max(-1,Math.min(1,data[q]*gain));
+        const timestamp=i/sr;
+        yield {timestamp:timestamp+base, add:async()=>{const x=new M.AudioSample({data,format:'f32-planar',numberOfChannels:C,sampleRate:sr,timestamp});await as.add(x);x.close()}};
+      }
+    }
+    const pcmIt=isPcm?(S!==1?stretched():encoded()):null;
     const base=o>0&&!isPcm?ap.timestamp:o;
     if(isPcm) ap=(await pcmIt.next()).value??null;
     let vMeta={decoderConfig:await V.vt.getDecoderConfig()}, aMeta={decoderConfig:await A.at.getDecoderConfig()};
     let vp=(from>0?await vSink.getKeyPacket(from+.001):null)??await vSink.getFirstPacket(), n=0;
-    const vTime=p=>p.timestamp<=Math.max(first,from)?0:Math.max(0,k*(p.timestamp-from)+o-base);
+    const vTime=p=>p.timestamp<=Math.max(first,from)?0:Math.max(0,k*(p.timestamp-from)+o-base)/S;
     while(vp||ap){
       if(vp&&(!ap||vTime(vp)<=ap.timestamp-base)){
-        await vs.add(vp.clone({timestamp:vTime(vp),duration:vp.duration*k}),vMeta); vMeta=undefined;
+        await vs.add(vp.clone({timestamp:vTime(vp),duration:vp.duration*k/S}),vMeta); vMeta=undefined;
         vp=await vSink.getNextPacket(vp); // open GOP: после ключевого в потоке идут кадры, которые по времени раньше него и ссылаются на отрезанную группу
       while(vp&&vp.timestamp<from-1e-4) vp=await vSink.getNextPacket(vp);
       if(vp&&cut&&vp.sequenceNumber>cut.seq) vp=null;
@@ -365,14 +481,14 @@ $('ex').onclick=async()=>{
           ap=await aSink.getNextPacket(ap); if(ap&&ap.timestamp>=end) ap=null;
         }
       }
-      if(++n%300===0) say(`Saving: ${n} chunks…`);
+      if(++n%60===0){progress('Writing file…',Math.min(100,100*(vp?vTime(vp):ap?ap.timestamp-base:0)/(k*(stopAt-from)/S)));await tick0()}
     }
     await out.finalize();
-    const a=document.createElement('a'), name=V.file.name.replace(/\.\w+$/,'')+'_sync'+(fmt==='wav'?'.mov':'.mp4');
+    const a=document.createElement('a'), name=V.file.name.replace(/\.\w+$/,'')+'_sync'+(S!==1?'_x'+S.toFixed(2):'')+(fmt==='wav'?'.mov':'.mp4');
     a.href=URL.createObjectURL(new Blob([out.target.buffer])); a.download=name; a.textContent='Download '+name; a.click();
     $('st').replaceChildren(a);
   }catch(err){say('Could not save: '+err.message)}
-  busy=false; $('ex').disabled=false;
+  lock(false);
 };
 function marks(){$('t1').classList.toggle('on',cut1>0);$('t2').classList.toggle('on',!!V&&cut2<V.dur)}
 for(const id of ['t1','t2','t0']) $(id).addEventListener('click',()=>setTimeout(marks,150));
