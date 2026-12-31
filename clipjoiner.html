@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SyncDeck — Clip Joiner</title>
+<script>(function(){var why='';addEventListener('error',function(e){why=e.message||('cannot load '+((e.target&&e.target.src)||'a script'))},true);
+addEventListener('unhandledrejection',function(e){why=String(e.reason)});
+setTimeout(function(){if(window.appStarted)return;var s=document.getElementById('st');if(s)s.textContent='The page script did not start ('+location.protocol+'). '+(why||'No error reported: check the connection to cdn.jsdelivr.net.')},10000)})();</script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1094,7 +1098,7 @@
         </div>
       </div>
 
-<div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
+<div class="tl-group"><div class="btn-group" role="group" aria-label="Rotate by 180 degrees"><button type="button" id="r1" title="Turn the current clip upside down">⟲ 180° clip</button><button type="button" id="ra" title="Turn every clip upside down">180° all</button></div></div><div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
     <section class="card inspector" aria-label="Speed, master level, and export settings">
       <div class="insp-col">
         <div class="insp-head">
@@ -1412,32 +1416,41 @@ const joints=()=>C.slice(1).map((y,i)=>trans()==='none'?0:Math.max(0,Math.min(+$
 const kept=()=>C.reduce((s,x)=>s+lenOf(x),0)/speed()-(trans()==='cross'?joints().reduce((s,v)=>s+v,0):0);
 let userRe=false;
 const bytes=d=>d?Array.from(new Uint8Array(d.buffer||d,d.byteOffset||0,d.byteLength)).join():'';
-const vkey=x=>[x.vc.codec,x.vc.codedWidth,x.vc.codedHeight,x.rot,bytes(x.vc.description)].join('|');
+const rotOf=x=>(x.rot+(x.flip?180:0))%360;
+const vkey=x=>[x.vc.codec,x.vc.codedWidth,x.vc.codedHeight,rotOf(x),bytes(x.vc.description)].join('|');
 const akey=x=>x.ac?[x.ac.codec,x.ac.sampleRate,x.ac.numberOfChannels,bytes(x.ac.description)].join('|'):'none';
 const main=()=>{const n=new Map();C.forEach(x=>n.set(vkey(x),(n.get(vkey(x))||0)+1));return C.reduce((m,x)=>n.get(vkey(x))>n.get(vkey(m))?x:m,C[0])};
 const diff=()=>{const m=C.length&&vkey(main());return C.filter(x=>vkey(x)!==m)};
 const why=x=>{const m=main(), w=[];
   if(x.vc.codec!==m.vc.codec)w.push(`codec ${x.vc.codec}, not ${m.vc.codec}`);
   if(x.w!==m.w||x.h!==m.h)w.push(`${x.w}×${x.h}, not ${m.w}×${m.h}`);
-  if(x.rot!==m.rot)w.push(`rotation ${x.rot}°, not ${m.rot}°`);
+  if(rotOf(x)!==rotOf(m))w.push(`rotation ${rotOf(x)}°, not ${rotOf(m)}°`);
   return w.join(', ')||'different encoder settings'};
 const audioCopy=()=>speed()===1&&(trans()==='none'||(trans()==='fade'&&!$('afade').checked))&&+$('gm').value===1&&C.every(x=>x.vol===1)&&$('fmt').value==='orig'&&C.every(x=>x.at&&akey(x)===akey(C[0]));
 
 async function load(file){
   const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
   const vt=await input.getPrimaryVideoTrack(); if(!vt) throw Error('no video track');
-  let a=await input.getPrimaryAudioTrack(); if(a&&!(await a.canDecode())) a=null;
+  let a=await input.getPrimaryAudioTrack(); 
   const dur=await input.computeDuration(), n=Math.ceil(dur*R)+R, lo=new Int16Array(n), hi=new Int16Array(n);
-  if(a) for await(const s of new M.AudioSampleSink(a).samples()){
+  const put=(data,t,rate)=>{for(let i=0;i<data.length;i++){const j=Math.floor((t+i/rate)*R);if(j<0||j>=n)continue;
+    const v=Math.max(-32767,Math.min(32767,data[i]*32767))|0;if(v<lo[j])lo[j]=v;if(v>hi[j])hi[j]=v}};
+  let pcm=null, deaf=false;
+  if(a) try{ if(!(await a.canDecode()))throw Error('unsupported'); for await(const s of new M.AudioSampleSink(a).samples()){
     const buf=new Float32Array(s.numberOfFrames);
     for(let ch=0;ch<s.numberOfChannels;ch++){ s.copyTo(buf,{planeIndex:ch,format:'f32-planar'});
       for(let i=0;i<buf.length;i++){const j=Math.floor((s.timestamp+i/s.sampleRate)*R); if(j<0||j>=n)continue;
         const x=Math.max(-32767,Math.min(32767,buf[i]*32767))|0; if(x<lo[j])lo[j]=x; if(x>hi[j])hi[j]=x;}}
     s.close();
+  } }catch(e){ // WebCodecs cannot decode this sound: try the browser's ordinary audio decoder
+    console.warn('WebCodecs audio:',e.message); lo.fill(0); hi.fill(0);
+    try{pcm=await new OfflineAudioContext(2,1,48000).decodeAudioData(await file.arrayBuffer());
+      for(let ch=0;ch<pcm.numberOfChannels;ch++)put(pcm.getChannelData(ch),0,pcm.sampleRate)}
+    catch(f){console.warn('decodeAudioData:',f.message);pcm=null;deaf=true}
   }
   const first=Math.max(0,await vt.getFirstTimestamp());
   const fps=Math.round((await vt.computePacketStats(120)).averagePacketRate)||30;
-  const x={fps,id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
+  const x={pcm,deaf,fps,id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
     vc:await vt.getDecoderConfig(),ac:a&&await a.getDecoderConfig(),rot:await vt.getRotation(),
     w:await vt.getDisplayWidth(),h:await vt.getDisplayHeight(),
     in0(){return reenc?Math.max(this.s,this.first):this.k}};
@@ -1446,13 +1459,30 @@ async function load(file){
     f.drawWithFit(cv.getContext('2d'),{fit:'contain'});f.close();x.thumb=cv.toDataURL('image/jpeg',.7)}catch{}
   return x;
 }
+// PCM of a source range, from whichever decoder worked
+async function range(x,from,to){
+  if(x.deaf)throw Error(`this browser cannot decode the sound of ${x.file.name}. It can only be copied: keep 100 % speed, 0 dB, without audio fades or dissolve`);
+  if(!x.pcm)return mic(x.at,from,to);
+  const sr=x.pcm.sampleRate, s=Math.round(from*sr), n=Math.round((to-from)*sr);
+  return {sr,ch:Array.from({length:x.pcm.numberOfChannels},(_,j)=>{const d=new Float32Array(n);d.set(x.pcm.getChannelData(j).subarray(Math.max(0,s),Math.max(0,s+n)));return d})};
+}
+async function thumb(x){
+  try{const f=await new M.VideoSampleSink(x.vt).getSample(x.first+Math.min(1,x.dur/2));
+    const cv=document.createElement('canvas');cv.width=240;cv.height=135;
+    f.drawWithFit(cv.getContext('2d'),{fit:'contain',rotation:rotOf(x)});f.close();x.thumb=cv.toDataURL('image/jpeg',.7)}catch{}
+}
+async function flip(list){
+  stop();lock(true);for(const x of list){x.flip=!x.flip;await thumb(x)}lock(false);refresh();info();
+}
+$('r1').onclick=()=>flip([C[sel]]);$('ra').onclick=()=>flip([...C]);
 async function addFiles(list){
   const files=[...list].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
   if(!files.length||busy)return; stop(); lock(true); const bad=[];
   for(const [i,f] of files.entries()){ say(`Reading ${f.name}…`,'neutral',100*i/files.length);
     try{C.push(await load(f))}catch(e){bad.push(`${f.name}: ${e.message}`)} }
   lock(false); span=total()||30; c=Math.min(c,total()); refresh(); if(C.length) goTo(c);
-  if(bad.length) say('Could not open '+bad.join('; '),'warn'); else info();
+  const mute=C.filter(x=>x.deaf);
+  if(bad.length) say('Could not open '+bad.join('; '),'warn'); else if(mute.length) say(`No waveform: this browser cannot decode the sound of ${mute.map(x=>x.file.name).join(', ')}. Joining without changing the sound still works.`,'warn'); else info();
 }
 function info(){
   if(!C.length) return say('Add video clips to begin.');
@@ -1500,7 +1530,7 @@ $('strip').ondrop=e=>{e.preventDefault();if(!drag)return addFiles(e.dataTransfer
 function reorder(i,j){stop();const x=C[sel];C.splice(j,0,...C.splice(i,1));sel=C.indexOf(x);cur=null;refresh();goTo(offs(sel)+x.in0());info()}
 function refresh(){
   const has=C.length>0;
-  ['zi','zo','zf','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
+  ['r1','ra','zi','zo','zf','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
   $('screen').classList.toggle('has-video',has);
   $('sp1').disabled=speed()===1; $('g0').disabled=+$('gm').value===1;
   const forced=has&&trans()!=='none'&&!$('fast').checked;
@@ -1569,7 +1599,7 @@ function clipVol(){
 $('cvl').oninput=()=>{const x=C[sel];if(!x)return;const db=+$('cvl').value;x.vol=db<=-40?0:10**(db/20);clipVol();show();readouts();say(`Clip ${sel+1} volume ${fmtDb(x.vol)}.`)};
 $('c0').onclick=()=>{$('cvl').value=0;$('cvl').oninput()};
 function show(){
-  clipVol();
+  clipVol(); vid.style.transform=C[sel]?.flip?'rotate(180deg)':'';
   draw($('cv'),viewFrom(),viewFrom()+span,true); draw($('ov'),0,total()||1,false);
   $('vidClock').textContent=`${clock(c)} / ${clock(total())}`;
 }
@@ -1630,7 +1660,7 @@ $('pv').onclick=async()=>{
   const from=Math.max(x.in0(),Math.min(l,x.out-1)), to=Math.min(x.out,from+(+$('pvs').value||10)*S);
   lock(true);
   try{let buf=null;
-    if(x.at){let r=await mic(x.at,from,to);if(S!==1)r=await stretch(r,1/S);buf=ac.createBuffer(r.ch.length,r.ch[0].length,r.sr);r.ch.forEach((d,j)=>buf.copyToChannel(d,j))}
+    if(x.at){let r=await range(x,from,to);if(S!==1)r=await stretch(r,1/S);buf=ac.createBuffer(r.ch.length,r.ch[0].length,r.sr);r.ch.forEach((d,j)=>buf.copyToChannel(d,j))}
     goTo(offs(i)+from);vid.muted=true;vid.playbackRate=S;await vid.play();playing=prev=true;setPlayBtn(true,'stop');
     const my=++token;if(buf){const n=ac.createBufferSource();n.buffer=buf;n.connect(cg);n.start();nodes.push(n)}
     say(`Previewing clip ${i+1} at ×${fmtSpeed(S)}.`);
@@ -1643,7 +1673,7 @@ $('pv').onclick=async()=>{
 async function clipPcm(x,S,sr,nc,gain){
   const len=(x.out-x.in0())/S, empty=()=>Array.from({length:nc},()=>new Float32Array(Math.round(len*sr)));
   if(!x.at)return empty();
-  let r; try{r=await mic(x.at,x.in0(),x.out)}catch(e){if(/no audio/.test(e.message))return empty();throw e}
+  let r; try{r=await range(x,x.in0(),x.out)}catch(e){if(/no audio/.test(e.message))return empty();throw e}
   if(S!==1)r=await stretch(r,1/S);
   const off=new OfflineAudioContext(nc,Math.max(1,Math.round(len*sr)),sr), b=off.createBuffer(r.ch.length,r.ch[0].length,r.sr);
   r.ch.forEach((d,j)=>b.copyToChannel(d,j));
@@ -1663,7 +1693,7 @@ async function runExport(){
     if(reenc){vcodec=await M.getFirstEncodableVideoCodec(['avc','vp9','av1'],{width:W,height:H,bitrate:br});if(!vcodec)throw Error('this browser cannot encode video')}
     const out=new M.Output({format:wav?new M.MovOutputFormat():new M.Mp4OutputFormat(),target:new M.BufferTarget()});
     const vs=reenc?new M.VideoSampleSource({codec:vcodec,bitrate:br,keyFrameInterval:2}):new M.EncodedVideoPacketSource(vcodec);
-    out.addVideoTrack(vs,reenc?{}:{rotation:C[0].rot});
+    out.addVideoTrack(vs,reenc?{}:{rotation:rotOf(main())});
     let as=null;
     if(anyA){
       if(copyA)as=new M.EncodedAudioPacketSource(await C[0].at.getCodec());
@@ -1680,7 +1710,7 @@ async function runExport(){
     const fps=Math.max(...C.map(x=>x.fps)); let last=-1;
     // output frames of clip i for local output times [u0,u1), with the fades or the cross dissolve applied
     async function* frames(i,u0,u1,w,h,rot){
-      const x=C[i], from=x.in0(), cv=new OffscreenCanvas(w,h), g=cv.getContext('2d'), opt={fit:'contain',...rot};
+      const x=C[i], from=x.in0(), cv=new OffscreenCanvas(w,h), g=cv.getContext('2d'), opt={fit:'contain',rotation:rot.rotation??rotOf(x)};
       const o=kind==='cross'?Dout(i):0, y=C[i+1]; let it=null, B=null, nb=null;
       try{
         for await(const s of new M.VideoSampleSink(x.vt).samples(from+u0*S,from+u1*S)){
@@ -1695,7 +1725,7 @@ async function runExport(){
           }
           let frame=null;
           if(dim<1||mix||reenc){g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,w,h);g.globalAlpha=dim;s.drawWithFit(g,opt);
-            if(mix&&B){g.globalAlpha=mix;B.drawWithFit(g,opt)}}
+            if(mix&&B){g.globalAlpha=mix;B.drawWithFit(g,{fit:'contain',rotation:rot.rotation??rotOf(y)})}}
           else frame=s.toVideoFrame(); // untouched picture: hand the decoded frame to the encoder
           yield {t:T[i]+u,dur:s.duration/S,cv,frame};
           s.close();
@@ -1798,6 +1828,7 @@ for(const el of [$('screen'),$('slotV')]){
   el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('drag')});el.addEventListener('dragleave',()=>el.classList.remove('drag'));
   el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');addFiles(e.dataTransfer.files)});
 }
+window.appStarted=true;
 function setupResizer(handleId, targetId, minH, maxH, defaultH, sliderId) {
   const handle = $(handleId), target = $(targetId), slider = sliderId ? $(sliderId) : null;
   const applyHeight = (h) => {
