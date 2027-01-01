@@ -418,7 +418,7 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 8px 14px;
     padding: 10px 14px;
     background: var(--well);
@@ -1089,7 +1089,7 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
       <div id="strip" class="strip" aria-label="Clips in joining order"></div>
       <div id="resizeVideo" class="resizer" role="separator" aria-orientation="horizontal" aria-label="Resize video preview height" title="Drag to resize video height (double-click to reset)"></div>
 
-<div class="tracks-stack"><div class="track-row overview-row"><canvas id="ov"></canvas><div class="vol-rail overview-cap">Monitor</div><div class="vol-rail overview-cap" style="flex-direction:column;gap:1px;line-height:12px">Clip<button type="button" id="c0" class="mute-btn" style="height:20px;width:52px" title="Reset clip volume">0 dB</button></div></div><div id="rowVideo" class="track-row"><canvas id="cv"></canvas>
+<div class="tracks-stack"><div class="track-row overview-row"><canvas id="ov"></canvas><div class="vol-rail overview-cap" style="flex-direction:column;gap:1px;line-height:12px">Monitor<button type="button" id="m100" class="mute-btn" style="height:20px;width:56px" title="Set the monitor volume of all tracks to 100% (preview only)">all 100%</button></div><div class="vol-rail overview-cap" style="flex-direction:column;gap:1px;line-height:12px">Clip<button type="button" id="c0" class="mute-btn" style="height:20px;width:52px" title="Reset clip volume">0 dB</button></div></div><div id="rowVideo" class="track-row"><canvas id="cv"></canvas>
           <div class="vol-rail">
             <span id="gvPct" class="vol-pct mono">100%</span>
             <div class="vol-slider-box">
@@ -1113,9 +1113,8 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
             <button type="button" id="zf" class="sq" aria-label="Fit entire timeline" title="Fit entire timeline" disabled>⤢</button>
           </div>
         </div>
-      </div>
 
-<div class="tl-group"><div class="btn-group" role="group" aria-label="Rotate by 180 degrees"><button type="button" id="r1" title="Turn the current clip upside down">⟲ 180° clip</button><button type="button" id="ra" title="Turn every clip upside down">180° all</button></div></div><div class="tl-group"><div class="btn-group" role="group" aria-label="Added sound"><label title="Add a sound file at the playhead" style="cursor:pointer;padding:6px 10px;font-size:13px">+ Add sound<input type="file" id="snd" class="sr-only" accept="audio/*,video/*" multiple></label><button type="button" id="rec" title="Record from the microphone at the playhead">● Rec</button><progress id="recLvl" max="60" value="0" hidden></progress></div></div><div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
+<div class="tl-group"><div class="btn-group" role="group" aria-label="Rotate by 180 degrees"><button type="button" id="r1" title="Turn the current clip upside down">⟲ 180° clip</button><button type="button" id="ra" title="Turn every clip upside down">180° all</button></div></div><div class="tl-group"><div class="btn-group" role="group" aria-label="Added sound"><label title="Add a sound file at the playhead" style="cursor:pointer;padding:6px 10px;font-size:13px">+ Add sound<input type="file" id="snd" class="sr-only" accept="audio/*,video/*" multiple></label><button type="button" id="rec" title="Record from the microphone at the playhead">● Rec</button><progress id="recLvl" max="60" value="0" hidden></progress></div></div></div><div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
     <section class="card inspector" aria-label="Speed, master level, and export settings">
       <div class="insp-col">
         <div class="insp-head">
@@ -1274,7 +1273,8 @@ function ticksFor(from, to, maxMajor) {
   return out;
 }
 
-// bus -> ga: monitoring; bus -> mg (master gain) -> meter: the level that goes into the saved file
+// bus (video) -> ga (video monitor) -> gm -> speakers; added sounds skip ga: they have their own monitor volume
+// bus and added sounds -> mg (master gain) -> meter: the level that goes into the saved file
 function meterInit() {
   bus = ac.createGain(); mg = ac.createGain(); bus.connect(ga); bus.connect(mg);
   mg.channelCount = 2; mg.channelCountMode = 'explicit';
@@ -1667,7 +1667,7 @@ $('t0').onclick=()=>{const x=C[at(c)[0]];undoSave('no trim');x.s=0;x.k=x.first;x
 
 function audioInit(){if(ac)return;ac=new AudioContext();ga=ac.createGain();gm=ac.createGain();ga.connect(gm);gm.connect(ac.destination);meterInit();ac.createMediaElementSource(vid).connect(cg=ac.createGain());cg.connect(bus);clipVol()}
 function volumes(){const v=muted?0:+$('gv').value;$('gvPct').textContent=Math.round(v*100)+'%';if(gm){gm.gain.value=+$('gm').value;mg.gain.value=+$('gm').value;ga.gain.value=v}}
-$('gv').oninput=volumes;$('gm').oninput=()=>{volumes();refresh()};$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
+$('gv').oninput=volumes;$('m100').onclick=()=>{$('gv').value=1;volumes();SND.forEach(s=>{s.mon=1;s.ui()});sync()};$('gm').oninput=()=>{volumes();refresh()};$('g0').onclick=()=>{$('gm').value=1;$('gm').oninput()};
 let lastS=1;
 $('spd').oninput=()=>{stop();span*=speed()/lastS;lastS=speed();$('spv').textContent='×'+fmtSpeed(speed());refresh()};
 $('sp1').onclick=()=>{$('spd').value=SPEEDS.indexOf(1);$('spd').oninput()};
@@ -1902,6 +1902,7 @@ for(const el of [$('screen'),$('slotV')]){
   el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('drag');addFiles(e.dataTransfer.files)});
 }
 // ---- added sound tracks: positions are on the timeline (seconds of source video) ----
+// s.a, s.b: the kept part of the sound (seconds of the sound file); s.start is where s.a lands on the timeline
 let SND=[], rec=null;
 // where a timeline position lands in the saved file
 function outAt(t){
@@ -1912,26 +1913,27 @@ function outAt(t){
 function hush(s){if(s.node){try{s.node.stop()}catch{}s.node=null}}
 function sync(){ // keep every sound at the right place, also after the playhead jumps over trimmed parts
   if(!ac||!C.length)return; const now=outAt(c);
-  for(const s of SND){const off=now-outAt(s.start), on=playing&&!prev&&off>=0&&off<s.buf.duration;
+  for(const s of SND){const off=now-outAt(s.start), on=playing&&!prev&&off>=0&&off<s.b-s.a;
     if(!on){hush(s);continue}
-    if(!s.g){s.g=ac.createGain();s.g.connect(bus)} s.g.gain.value=s.vol*s.mon;
+    if(!s.g){s.g=ac.createGain();s.m=ac.createGain();s.g.connect(mg);s.g.connect(s.m);s.m.connect(gm)} s.g.gain.value=s.vol; s.m.gain.value=s.mon; // monitor is after the meter tap
     if(s.node&&Math.abs(ac.currentTime-s.t0-off)<.2)continue;
-    hush(s); s.node=ac.createBufferSource(); s.node.buffer=s.buf; s.node.connect(s.g); s.node.start(0,off); s.t0=ac.currentTime-off;
+    hush(s); s.node=ac.createBufferSource(); s.node.buffer=s.buf; s.node.connect(s.g); s.node.start(0,s.a+off,s.b-s.a-off); s.t0=ac.currentTime-off;
   }
 }
 function drawSnd(){
   const from=viewFrom(), S=speed(), m=+$('gm').value, d=Math.min(devicePixelRatio||1,2);
   for(const s of SND){const cv=s.cv, w=cv.width=$('cv').width, h=cv.height=Math.round(cv.clientHeight*d), g=cv.getContext('2d'), dt=span/w, K0=Math.floor(from/dt), v=s.vol*m, X=t=>Math.round(t/dt)-K0;
     g.fillStyle='#fff';g.fillRect(0,0,w,h);grid(g,X,from,from+span,w,0,h,d);
-    const a=X(s.start), len=Math.round(s.buf.duration*S/dt);
+    const a=X(s.start), len=Math.round((s.b-s.a)*S/dt);
     g.fillStyle='rgba(15,118,110,.08)';g.fillRect(a,0,len,h);
     for(let px=Math.max(0,a);px<Math.min(w,a+len);px++){
-      const p=Math.max(0,Math.floor(((K0+px)*dt-s.start)/S*R)), q=Math.max(p+1,Math.floor(((K0+px+1)*dt-s.start)/S*R));
+      const p=Math.max(0,Math.floor((((K0+px)*dt-s.start)/S+s.a)*R)), q=Math.max(p+1,Math.floor((((K0+px+1)*dt-s.start)/S+s.a)*R));
       let pk=0;for(let j=p;j<q&&j<s.peaks.length;j++)if(s.peaks[j]>pk)pk=s.peaks[j];
       const y=Math.min(h/2,pk*v/32767*h*.46); g.fillStyle=pk*v>=CLIP_RAW?'#dc2626':pk*v>=WARN_RAW?'#eab308':'#0f766e';
       g.fillRect(px,h/2-y,1,Math.max(1,2*y));
     }
-    g.fillStyle='#0f766e';g.font=`600 ${11*d}px sans-serif`;g.fillText(s.name,Math.max(a,0)+7*d,14*d);
+    g.fillStyle='#0f766e';g.fillRect(a,0,3*d,h);g.fillRect(a+len-3*d,0,3*d,h); // trim handles
+    g.font=`600 ${11*d}px sans-serif`;g.fillText(s.name,Math.max(a,0)+7*d,14*d);
     g.fillStyle='#16a34a';g.fillRect(Math.max(0,Math.floor((c-from)/dt+1e-6)-d),0,2.5*d,h);
   }
 }
@@ -1940,9 +1942,9 @@ async function addSound(blob,name,start){
   const buf=await ac.decodeAudioData(await blob.arrayBuffer()), peaks=new Int16Array(Math.ceil(buf.duration*R)+1);
   for(let ch=0;ch<buf.numberOfChannels;ch++){const d=buf.getChannelData(ch);
     for(let i=0;i<d.length;i++){const j=(i/buf.sampleRate*R)|0, v=Math.min(32767,Math.abs(d[i])*32767)|0;if(v>peaks[j])peaks[j]=v}}
-  const s={name,buf,peaks,start,vol:1,mon:1}, row=document.createElement('div'); row.className='track-row snd';
+  const s={name,buf,peaks,start,a:0,b:buf.duration,vol:1,mon:1}, row=document.createElement('div'); row.className='track-row snd';
   const rail=(k,min,max,step,val,text)=>`<div class="vol-rail"><span class="vol-pct mono">${text}</span><div class="vol-slider-box"><input type="range" class="vslider" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${val}" aria-label="${k==='mon'?'Monitor volume':'Sound volume'}" title="${k==='mon'?'Monitor: preview only':'Volume: saved to the file'}" ></div></div>`;
-  row.innerHTML='<div class="snd-wave"><canvas title="Drag to move this sound"></canvas><button type="button" title="Remove this sound" aria-label="Remove this sound">×</button></div>'+rail('mon',0,1,.01,1,'100%')+rail('vol',-40,14,.5,0,'0.0 dB');
+  row.innerHTML='<div class="snd-wave"><canvas title="Drag to move this sound, drag an edge to trim it"></canvas><button type="button" title="Remove this sound" aria-label="Remove this sound">×</button></div>'+rail('mon',0,1,.01,1,'100%')+rail('vol',-40,14,.5,0,'0.0 dB');
   // own height handle, like the one of the main track
   const grip=document.createElement('div'); grip.className='resizer';
   const setH=h=>{h=Math.max(72,Math.min(420,h));row.style.height=h+'px';row.querySelectorAll('input').forEach(e=>e.style.height=(h-36)+'px')};
@@ -1956,9 +1958,30 @@ async function addSound(blob,name,start){
     if(e.dataset.k==='mon'){s.mon=+e.value;label.textContent=Math.round(s.mon*100)+'%'} else{once(s,'sound volume');s.vol=+e.value<=-40?0:10**(e.value/20);label.textContent=fmtDb(s.vol)}
     sync();show();readouts()});
   row.querySelector('button').onclick=()=>{undoSave('remove sound');hush(s);SND.splice(SND.indexOf(s),1);row.remove();grip.remove();refresh()};
-  let x0=null,s0;
-  s.cv.onpointerdown=e=>{s.cv.setPointerCapture(e.pointerId);x0=e.clientX;s0=s.start};
-  s.cv.onpointermove=e=>{if(x0===null)return;once(s.cv,'move sound');s.start=Math.max(0,Math.min(total()-.1,s0+(e.clientX-x0)/s.cv.clientWidth*span));sync();drawSnd();say(`${name} starts at ${clock(s.start)}.`)};
+  // the edge under the pointer: 'a' (left), 'b' (right) or null (move the whole sound)
+  const edgeAt=e=>{
+    const r=s.cv.getBoundingClientRect(), X=t=>(t-viewFrom())/span*r.width, x=e.clientX-r.left;
+    const l=X(s.start), q=X(s.start+(s.b-s.a)*speed()), dl=Math.abs(x-l), dr=Math.abs(x-q);
+    let zone=e.pointerType==='touch'?16:8; if(x>l&&x<q)zone=Math.min(zone,(q-l)/3); // a short sound can still be moved
+    return Math.min(dl,dr)>zone?null:dl<dr?'a':'b';
+  };
+  let x0=null,s0,a0,b0,edge;
+  s.cv.onpointerdown=e=>{s.cv.setPointerCapture(e.pointerId);x0=e.clientX;s0=s.start;a0=s.a;b0=s.b;edge=edgeAt(e)};
+  s.cv.onpointermove=e=>{
+    if(x0===null){s.cv.style.cursor=edgeAt(e)?'ew-resize':'';return}
+    if(e.clientX===x0&&armed!==s.cv)return;
+    once(s.cv,edge?'trim sound':'move sound');
+    const S=speed(), dT=(e.clientX-x0)/s.cv.clientWidth*span;
+    if(!edge){s.start=Math.max(0,Math.min(total()-.1,s0+dT));say(`${name} starts at ${clock(s.start)}.`)}
+    else{
+      const min=Math.min(.1,buf.duration);
+      if(edge==='a'){ // the right edge stays in place
+        s.a=Math.max(0,a0-s0/S,Math.min(b0-min,a0+(total()-.1-s0)/S,a0+dT/S));s.start=Math.max(0,s0+(s.a-a0)*S)}
+      else s.b=Math.min(buf.duration,Math.max(a0+min,b0+dT/S));
+      hush(s); // a playing sound restarts with the new limits
+      say(`${name}: ${clock(s.a)} to ${clock(s.b)} of ${clock(buf.duration)} is kept.`);
+    }
+    sync();drawSnd()};
   s.cv.onpointerup=s.cv.onpointercancel=()=>{x0=null;armed=null};
   undoSave('add sound');s.row=row;s.grip=grip;
   s.ui=()=>row.querySelectorAll('input').forEach(e=>{const m=e.dataset.k==='mon';e.value=m?s.mon:s.vol>0?20*Math.log10(s.vol):-40;e.closest('.vol-rail').firstChild.textContent=m?Math.round(s.mon*100)+'%':fmtDb(s.vol)});
@@ -1983,8 +2006,8 @@ $('rec').onclick=async()=>{
 // the sounds as they will be saved: output rate, channels, volume
 async function renderSounds(sr,nc,master){
   const list=[];
-  for(const s of SND){const off=new OfflineAudioContext(nc,Math.ceil(s.buf.duration*sr),sr), n=off.createBufferSource(), g=off.createGain();
-    n.buffer=s.buf;g.gain.value=s.vol*master;n.connect(g);g.connect(off.destination);n.start();
+  for(const s of SND){const off=new OfflineAudioContext(nc,Math.max(1,Math.ceil((s.b-s.a)*sr)),sr), n=off.createBufferSource(), g=off.createGain();
+    n.buffer=s.buf;g.gain.value=s.vol*master;n.connect(g);g.connect(off.destination);n.start(0,s.a,s.b-s.a);
     list.push({pos:Math.round(outAt(s.start)*sr),buf:await off.startRendering()})}
   return list;
 }
@@ -1998,7 +2021,7 @@ function mountUndo(){if(last&&!$('st').contains(undoBtn))$('st').append(undoBtn)
 new MutationObserver(mountUndo).observe($('st'),{childList:true});
 function undoSave(label){
   armed=null; undoBtn.textContent='↶ Undo '+label;
-  last={label,c,sel,span,C:[...C],cv:C.map(x=>({s:x.s,k:x.k,out:x.out,cut:x.cut,vol:x.vol,flip:x.flip,thumb:x.thumb})),S:[...SND],sv:SND.map(s=>({start:s.start,vol:s.vol,mon:s.mon}))};
+  last={label,c,sel,span,C:[...C],cv:C.map(x=>({s:x.s,k:x.k,out:x.out,cut:x.cut,vol:x.vol,flip:x.flip,thumb:x.thumb})),S:[...SND],sv:SND.map(s=>({start:s.start,a:s.a,b:s.b,vol:s.vol,mon:s.mon}))};
   mountUndo();
 }
 // one entry for a whole slider movement or drag
