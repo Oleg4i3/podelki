@@ -1026,6 +1026,9 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
   .ask button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .strip{display:flex;gap:8px;overflow-x:auto;padding:8px;background:var(--well);border-top:1px solid var(--border)}
   .strip:empty{display:none}
+  #undo{pointer-events:auto;margin-left:12px;padding:3px 10px;border:1px solid currentColor;border-radius:6px;background:rgba(255,255,255,.7);color:inherit;font:inherit;cursor:pointer}
+  #rec.rec-on{color:#dc2626;font-size:18px;animation:blink 1s steps(1) infinite} @keyframes blink{50%{opacity:.25}}
+  #recLvl{width:90px;height:12px;align-self:center;margin:0 8px}
   .snd{display:flex;border-top:1px solid var(--border)}
   .snd-wave{position:relative;flex:1;min-width:0}
   .snd canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
@@ -1112,7 +1115,7 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
         </div>
       </div>
 
-<div class="tl-group"><div class="btn-group" role="group" aria-label="Rotate by 180 degrees"><button type="button" id="r1" title="Turn the current clip upside down">⟲ 180° clip</button><button type="button" id="ra" title="Turn every clip upside down">180° all</button></div></div><div class="tl-group"><div class="btn-group" role="group" aria-label="Added sound"><label title="Add a sound file at the playhead" style="cursor:pointer;padding:6px 10px;font-size:13px">+ Add sound<input type="file" id="snd" class="sr-only" accept="audio/*,video/*" multiple></label><button type="button" id="rec" title="Record from the microphone at the playhead">● Rec</button></div></div><div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
+<div class="tl-group"><div class="btn-group" role="group" aria-label="Rotate by 180 degrees"><button type="button" id="r1" title="Turn the current clip upside down">⟲ 180° clip</button><button type="button" id="ra" title="Turn every clip upside down">180° all</button></div></div><div class="tl-group"><div class="btn-group" role="group" aria-label="Added sound"><label title="Add a sound file at the playhead" style="cursor:pointer;padding:6px 10px;font-size:13px">+ Add sound<input type="file" id="snd" class="sr-only" accept="audio/*,video/*" multiple></label><button type="button" id="rec" title="Record from the microphone at the playhead">● Rec</button><progress id="recLvl" max="60" value="0" hidden></progress></div></div><div class="ask" id="ask" hidden></div></section>    <!-- Three-Column Inspector -->
     <section class="card inspector" aria-label="Speed, master level, and export settings">
       <div class="insp-col">
         <div class="insp-head">
@@ -1446,7 +1449,8 @@ const why=x=>{const m=main(), w=[];
   return w.join(', ')||'different encoder settings'};
 const audioCopy=()=>!SND.length&&speed()===1&&(trans()==='none'||(trans()==='fade'&&!$('afade').checked))&&+$('gm').value===1&&C.every(x=>x.vol===1)&&$('fmt').value==='orig'&&C.every(x=>x.at&&akey(x)===akey(C[0]));
 
-async function load(file){
+async function load(file,progress){
+  let shown=0;
   const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
   const vt=await input.getPrimaryVideoTrack(); if(!vt) throw Error('no video track');
   let a=await input.getPrimaryAudioTrack(); 
@@ -1455,6 +1459,7 @@ async function load(file){
     const v=Math.max(-32767,Math.min(32767,data[i]*32767))|0;if(v<lo[j])lo[j]=v;if(v>hi[j])hi[j]=v}};
   let pcm=null, deaf=false;
   if(a) try{ if(!(await a.canDecode()))throw Error('unsupported'); for await(const s of new M.AudioSampleSink(a).samples()){
+    if(performance.now()-shown>150){shown=performance.now();progress(Math.min(1,s.timestamp/dur));await tick0()}
     const buf=new Float32Array(s.numberOfFrames);
     for(let ch=0;ch<s.numberOfChannels;ch++){ s.copyTo(buf,{planeIndex:ch,format:'f32-planar'});
       for(let i=0;i<buf.length;i++){const j=Math.floor((s.timestamp+i/s.sampleRate)*R); if(j<0||j>=n)continue;
@@ -1491,14 +1496,19 @@ async function thumb(x){
     f.drawWithFit(cv.getContext('2d'),{fit:'contain',rotation:rotOf(x)});f.close();x.thumb=cv.toDataURL('image/jpeg',.7)}catch{}
 }
 async function flip(list){
-  stop();lock(true);for(const x of list){x.flip=!x.flip;await thumb(x)}lock(false);refresh();info();
+  undoSave('rotate');stop();lock(true);for(const x of list){x.flip=!x.flip;await thumb(x)}lock(false);refresh();info();
 }
 $('r1').onclick=()=>flip([C[sel]]);$('ra').onclick=()=>flip([...C]);
 async function addFiles(list){
   const files=[...list].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  if(!files.length||busy)return; stop(); lock(true); const bad=[];
-  for(const [i,f] of files.entries()){ say(`Reading ${f.name}…`,'neutral',100*i/files.length);
-    try{C.push(await load(f))}catch(e){bad.push(`${f.name}: ${e.message}`)} }
+  if(!files.length||busy)return; stop(); undoSave('add clips'); lock(true); const bad=[];
+  const bytesAll=files.reduce((s,f)=>s+f.size,0)||1; let done=0;
+  for(const [i,f] of files.entries()){
+    // the bar counts bytes, and inside a file the part of the sound already read
+    const show=p=>say(`Reading ${f.name}${files.length>1?` (${i+1} of ${files.length})`:''}… ${Math.floor(100*(done+f.size*p)/bytesAll)} %`,'neutral',100*(done+f.size*p)/bytesAll);
+    show(0);
+    try{C.push(await load(f,show))}catch(e){bad.push(`${f.name}: ${e.message}`)}
+    done+=f.size }
   lock(false); span=total()||30; c=Math.min(c,total()); refresh(); if(C.length) goTo(c);
   const mute=C.filter(x=>x.deaf);
   if(bad.length) say('Could not open '+bad.join('; '),'warn'); else if(mute.length) say(`No waveform: this browser cannot decode the sound of ${mute.map(x=>x.file.name).join(', ')}. Joining without changing the sound still works.`,'warn'); else info();
@@ -1518,7 +1528,7 @@ function strip(){
     const n=document.createElement('b'); n.textContent=`${d.classList.contains('bad')?'⚠ ':''}${i+1}. ${x.file.name}`;
     const t=document.createElement('span'); t.className='mono'; t.textContent=lenOf(x)<x.dur-.05?`${clock(lenOf(x))} of ${clock(x.dur)}`:clock(x.dur);
     const rm=document.createElement('button'); rm.textContent='×'; rm.setAttribute('aria-label','Remove '+x.file.name);
-    rm.onclick=e=>{e.stopPropagation();stop();URL.revokeObjectURL(x.url);C.splice(i,1);cur=null;sel=0;c=0;span=total()||30;refresh();if(C.length)goTo(0);else{vid.removeAttribute('src');vid.load()}info()};
+    rm.onclick=e=>{e.stopPropagation();stop();undoSave('remove clip');C.splice(i,1);cur=null;sel=0;c=0;span=total()||30;refresh();if(C.length)goTo(0);else{vid.removeAttribute('src');vid.load()}info()};
     d.append(n,t,rm);
     d.onclick=()=>{stop();goTo(offs(i)+x.in0())};
     d.ondragstart=e=>{drag={from:i,to:i};e.dataTransfer.setData('text/clip',i);e.dataTransfer.effectAllowed='move';setTimeout(()=>{if(drag)slide()})};
@@ -1546,7 +1556,7 @@ $('strip').ondragover=e=>{e.preventDefault();if(!drag)return;const box=$('strip'
   if(to!==drag.to){drag.to=to;slide()}
   const q=box.getBoundingClientRect(); if(e.clientX>q.right-40)box.scrollLeft+=12; else if(e.clientX<q.left+40)box.scrollLeft-=12};
 $('strip').ondrop=e=>{e.preventDefault();if(!drag)return addFiles(e.dataTransfer.files);const {from,to}=drag;drag=null;slide();if(from!==to)reorder(from,to)};
-function reorder(i,j){stop();const x=C[sel];C.splice(j,0,...C.splice(i,1));sel=C.indexOf(x);cur=null;refresh();goTo(offs(sel)+x.in0());info()}
+function reorder(i,j){undoSave('reorder');stop();const x=C[sel];C.splice(j,0,...C.splice(i,1));sel=C.indexOf(x);cur=null;refresh();goTo(offs(sel)+x.in0());info()}
 function refresh(){
   const has=C.length>0;
   ['r1','ra','zi','zo','zf','t1','t2','t0','ex','pv'].forEach(i=>$(i).disabled=!has);
@@ -1626,8 +1636,8 @@ function clipVol(){
   const x=C[sel], v=x?x.vol:1; $('cvl').value=v>0?20*Math.log10(v):-40; $('cvl').disabled=!x||!x.at; $('c0').disabled=v===1;
   $('cvPct').textContent=fmtDb(v); $('cvl').title=`Current clip volume: ${Math.round(v*100)} % (saved to the file)`; if(cg) cg.gain.value=v;
 }
-$('cvl').oninput=()=>{const x=C[sel];if(!x)return;const db=+$('cvl').value;x.vol=db<=-40?0:10**(db/20);clipVol();show();readouts();say(`Clip ${sel+1} volume ${fmtDb(x.vol)}.`)};
-$('c0').onclick=()=>{$('cvl').value=0;$('cvl').oninput()};
+$('cvl').oninput=()=>{const x=C[sel];if(!x)return;const db=+$('cvl').value;once('clip','clip volume');x.vol=db<=-40?0:10**(db/20);clipVol();show();readouts();say(`Clip ${sel+1} volume ${fmtDb(x.vol)}.`)};
+$('c0').onclick=()=>{armed=null;$('cvl').value=0;$('cvl').oninput()};
 function show(){
   clipVol(); drawSnd(); vid.style.transform=C[sel]?.flip?'rotate(180deg)':'';
   draw($('cv'),viewFrom(),viewFrom()+span,true); draw($('ov'),0,total()||1,false);
@@ -1649,11 +1659,11 @@ $('ov').onpointerdown=$('ov').onpointermove=e=>{if(e.buttons){const r=$('ov').ge
 // per-clip trim at the playhead
 $('t1').onclick=async()=>{const [i,l]=at(c),x=C[i];if(l>=x.out-.5)return say('Start must be before end.','warn');
   const sink=new M.EncodedPacketSink(x.vt), p=await sink.getKeyPacket(l,{verifyKeyPackets:true})??await sink.getFirstPacket();
-  x.s=l;x.k=Math.max(0,p.timestamp);refresh();
+  undoSave('trim start');x.s=l;x.k=Math.max(0,p.timestamp);refresh();
   say(reenc?`Clip ${i+1} starts at ${l.toFixed(2)} s.`:`Clip ${i+1} starts at ${x.k.toFixed(2)} s (key frame, ${(l-x.k).toFixed(2)} s before the line). Exact cuts need re-encoding.`)};
 $('t2').onclick=async()=>{const [i,l]=at(c),x=C[i];if(l<=x.in0()+.5)return say('Trim end must be after trim start.','warn');
-  const e=await endOf(x.vt,l);x.out=Math.min(e.time,x.dur);x.cut=x.out<x.dur?e:null;refresh();say(`Clip ${i+1} ends at ${x.out.toFixed(2)} s.`)};
-$('t0').onclick=()=>{const x=C[at(c)[0]];x.s=0;x.k=x.first;x.out=x.dur;x.cut=null;refresh();info()};
+  const e=await endOf(x.vt,l);undoSave('trim end');x.out=Math.min(e.time,x.dur);x.cut=x.out<x.dur?e:null;refresh();say(`Clip ${i+1} ends at ${x.out.toFixed(2)} s.`)};
+$('t0').onclick=()=>{const x=C[at(c)[0]];undoSave('no trim');x.s=0;x.k=x.first;x.out=x.dur;x.cut=null;refresh();info()};
 
 function audioInit(){if(ac)return;ac=new AudioContext();ga=ac.createGain();gm=ac.createGain();ga.connect(gm);gm.connect(ac.destination);meterInit();ac.createMediaElementSource(vid).connect(cg=ac.createGain());cg.connect(bus);clipVol()}
 function volumes(){const v=muted?0:+$('gv').value;$('gvPct').textContent=Math.round(v*100)+'%';if(gm){gm.gain.value=+$('gm').value;mg.gain.value=+$('gm').value;ga.gain.value=v}}
@@ -1943,13 +1953,15 @@ async function addSound(blob,name,start){
   grip.onpointerup=grip.onpointercancel=()=>y0=null;
   s.cv=row.querySelector('canvas');
   row.querySelectorAll('input').forEach(e=>e.oninput=()=>{const label=e.closest('.vol-rail').firstChild;
-    if(e.dataset.k==='mon'){s.mon=+e.value;label.textContent=Math.round(s.mon*100)+'%'} else{s.vol=+e.value<=-40?0:10**(e.value/20);label.textContent=fmtDb(s.vol)}
+    if(e.dataset.k==='mon'){s.mon=+e.value;label.textContent=Math.round(s.mon*100)+'%'} else{once(s,'sound volume');s.vol=+e.value<=-40?0:10**(e.value/20);label.textContent=fmtDb(s.vol)}
     sync();show();readouts()});
-  row.querySelector('button').onclick=()=>{hush(s);SND.splice(SND.indexOf(s),1);row.remove();grip.remove();refresh()};
+  row.querySelector('button').onclick=()=>{undoSave('remove sound');hush(s);SND.splice(SND.indexOf(s),1);row.remove();grip.remove();refresh()};
   let x0=null,s0;
   s.cv.onpointerdown=e=>{s.cv.setPointerCapture(e.pointerId);x0=e.clientX;s0=s.start};
-  s.cv.onpointermove=e=>{if(x0===null)return;s.start=Math.max(0,Math.min(total()-.1,s0+(e.clientX-x0)/s.cv.clientWidth*span));sync();drawSnd();say(`${name} starts at ${clock(s.start)}.`)};
-  s.cv.onpointerup=s.cv.onpointercancel=()=>x0=null;
+  s.cv.onpointermove=e=>{if(x0===null)return;once(s.cv,'move sound');s.start=Math.max(0,Math.min(total()-.1,s0+(e.clientX-x0)/s.cv.clientWidth*span));sync();drawSnd();say(`${name} starts at ${clock(s.start)}.`)};
+  s.cv.onpointerup=s.cv.onpointercancel=()=>{x0=null;armed=null};
+  undoSave('add sound');s.row=row;s.grip=grip;
+  s.ui=()=>row.querySelectorAll('input').forEach(e=>{const m=e.dataset.k==='mon';e.value=m?s.mon:s.vol>0?20*Math.log10(s.vol):-40;e.closest('.vol-rail').firstChild.textContent=m?Math.round(s.mon*100)+'%':fmtDb(s.vol)});
   SND.push(s);$('sounds').append(row,grip);refresh();
 }
 $('snd').onchange=async e=>{for(const f of [...e.target.files]){try{await addSound(f,f.name,c)}catch(x){say(`Could not read the sound of ${f.name}: ${x.message}`,'warn')}}e.target.value=''};
@@ -1959,9 +1971,13 @@ $('rec').onclick=async()=>{
     const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
     stop(); const r=new MediaRecorder(mic), parts=[], start=c, n=SND.filter(s=>s.name.startsWith('Recording')).length+1;
     r.ondataavailable=e=>parts.push(e.data);
-    r.onstop=async()=>{rec=null;$('rec').textContent='● Rec';mic.getTracks().forEach(t=>t.stop());stop();
+    r.onstop=async()=>{rec=null;$('rec').textContent='● Rec';$('rec').classList.remove('rec-on');$('recLvl').hidden=true;mic.getTracks().forEach(t=>t.stop());stop();
       try{await addSound(new Blob(parts,{type:r.mimeType}),'Recording '+n,start);goTo(start);say('Recording added. Drag it to move.','success')}catch(x){say('Recording failed: '+x.message,'warn')}};
-    r.start();rec=r;$('rec').textContent='■ Stop';await play();say('Recording… use headphones, so the video is not picked up by the microphone.','warn');
+    r.start();rec=r;$('rec').textContent='■';$('rec').classList.add('rec-on');
+    audioInit();const an=ac.createAnalyser(), data=new Float32Array(an.fftSize=1024);ac.createMediaStreamSource(mic).connect(an);
+    const bar=$('recLvl');bar.hidden=false;
+    (function lvl(){if(rec!==r)return;an.getFloatTimeDomainData(data);const p=data.reduce((m,v)=>Math.max(m,Math.abs(v)),0), db=20*Math.log10(p||1e-4);
+      bar.value=Math.max(0,Math.min(60,db+60));bar.style.accentColor=p>=.98?'#dc2626':db>-6?'#eab308':'#16a34a';requestAnimationFrame(lvl)})();await play();say('Recording… use headphones, so the video is not picked up by the microphone.','warn');
   }catch(x){say('Microphone not available: '+x.message,'warn')}
 };
 // the sounds as they will be saved: output rate, channels, volume
@@ -1976,6 +1992,29 @@ function mixSounds(ch,first,list){
   for(const m of list) ch.forEach((d,k)=>{const src=m.buf.getChannelData(k), shift=first-m.pos;
     for(let j=Math.max(0,-shift);j<d.length&&j+shift<src.length;j++)d[j]=Math.max(-1,Math.min(1,d[j]+src[j+shift]))});
 }
+let last=null, armed=null;
+const undoBtn=document.createElement('button'); undoBtn.type='button'; undoBtn.id='undo'; undoBtn.title='Ctrl+Z';
+function mountUndo(){if(last&&!$('st').contains(undoBtn))$('st').append(undoBtn);if(!last)undoBtn.remove()}
+new MutationObserver(mountUndo).observe($('st'),{childList:true});
+function undoSave(label){
+  armed=null; undoBtn.textContent='↶ Undo '+label;
+  last={label,c,sel,span,C:[...C],cv:C.map(x=>({s:x.s,k:x.k,out:x.out,cut:x.cut,vol:x.vol,flip:x.flip,thumb:x.thumb})),S:[...SND],sv:SND.map(s=>({start:s.start,vol:s.vol,mon:s.mon}))};
+  mountUndo();
+}
+// one entry for a whole slider movement or drag
+function once(key,label){if(armed!==key){undoSave(label);armed=key}}
+addEventListener('change',()=>armed=null,true);
+function undo(){
+  if(!last||busy||rec)return; stop(); const u=last; last=null; armed=null;
+  C=u.C; C.forEach((x,i)=>Object.assign(x,u.cv[i]));
+  SND.forEach(s=>{hush(s);s.row.remove();s.grip.remove()});
+  SND=u.S; SND.forEach((s,i)=>{Object.assign(s,u.sv[i]);s.ui();$('sounds').append(s.row,s.grip)});
+  sel=Math.max(0,Math.min(u.sel,C.length-1)); cur=null; span=u.span; c=Math.min(u.c,total()); refresh();
+  if(C.length)goTo(c); else{vid.removeAttribute('src');vid.load()}
+  say('Undone: '+u.label+'.'); mountUndo();
+}
+undoBtn.onclick=undo;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!e.shiftKey&&!e.target.matches('input[type=number]')){e.preventDefault();undo()}});
 window.appStarted=true;
 function setupResizer(handleId, targetId, minH, maxH, defaultH, sliderId) {
   const handle = $(handleId), target = $(targetId), slider = sliderId ? $(sliderId) : null;
