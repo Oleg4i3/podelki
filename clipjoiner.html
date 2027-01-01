@@ -1190,11 +1190,15 @@ setTimeout(function(){if(window.appStarted)return;var s=document.getElementById(
 
 <div class="insp-col"><div class="insp-head"><h2>03. Output &amp; Export</h2></div>
 <div><label class="field-label" for="fmt">Output audio format</label><select id="fmt" class="select"><option value="orig">Original (copy if possible)</option><option value="opus">Opus in MP4</option><option value="mp3">MP3 in MP4 (more compatible)</option><option value="wav">WAV (uncompressed) in MOV</option></select></div>
+<div id="abrBox" hidden><label class="field-label" for="abr">Audio bitrate</label><select id="abr" class="select"><option value="32">Voice: 32 kbit/s, mono</option><option value="64">64 kbit/s</option><option value="96">96 kbit/s</option><option value="128">128 kbit/s</option><option value="160">160 kbit/s</option><option value="192" selected>192 kbit/s</option><option value="256">256 kbit/s</option><option value="320">320 kbit/s</option></select></div>
 <label class="check-row"><input type="checkbox" id="re"><span>Re-encode video (slow, some quality loss)</span></label>
 <div><label class="field-label" for="tr">Transition between clips</label><div style="display:flex;gap:8px"><select id="tr" class="select"><option value="none">None</option><option value="fade">Fade out / fade in (through black)</option><option value="cross">Cross dissolve</option></select><label class="sec-input"><input type="number" id="trd" value="1" min="0.2" max="5" step="0.1" aria-label="Transition length in seconds"><span>s</span></label></div></div>
 <label class="check-row" title="Re-encodes only the pieces around each joint, up to the nearest key frames. The rest is copied."><input type="checkbox" id="fast" checked><span>Fast (re-encode joints only)</span></label>
 <label class="check-row" title="Off: the sound is not faded. With a cross dissolve it switches to the next clip in the middle of the transition."><input type="checkbox" id="afade"><span>Also fade the audio at transitions</span></label>
 <div id="reBox" hidden><label class="field-label" for="br">Video bitrate, Mbit/s</label><input id="br" class="select" type="number" min="0.5" max="100" step="0.5" value="8"></div>
+<div id="vcBox" hidden><label class="field-label" for="vc">Video codec</label><select id="vc" class="select"><option value="avc" data-n="H.264 (plays everywhere)">H.264 (plays everywhere)</option><option value="hevc" data-n="HEVC / H.265">HEVC / H.265</option><option value="vp9" data-n="VP9">VP9</option><option value="av1" data-n="AV1">AV1</option></select></div>
+<div id="resBox" hidden><label class="field-label" for="res">Output resolution</label><select id="res" class="select"><option value="0">Original</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></div>
+<p class="helper-note" id="warnBr" hidden></p>
 <dl class="dl-list"><div class="dl-row"><dt>Video track</dt><dd id="vidMode"></dd></div><div class="dl-row"><dt>Audio</dt><dd id="audMode"></dd></div><div class="dl-row"><dt>Estimated size</dt><dd id="size" class="mono">—</dd></div></dl>
 <button type="button" id="ex" class="btn-primary btn-export-full" disabled>Save joined video</button></div></section></main>
 <footer><div class="footer-inner"><span>All video and audio processing runs locally inside your browser.</span><span>Space play/pause · Wheel zoom · Drag clips to reorder · Waveform: yellow &gt; −6 dB, red clip</span></div></footer></div>
@@ -1458,8 +1462,9 @@ async function load(file){
     catch(f){console.warn('decodeAudioData:',f.message);pcm=null;deaf=true}
   }
   const first=Math.max(0,await vt.getFirstTimestamp());
-  const fps=Math.round((await vt.computePacketStats(120)).averagePacketRate)||30;
-  const x={pcm,deaf,fps,id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
+  const st=await vt.computePacketStats(), fps=Math.round(st.averagePacketRate)||30, vbps=st.averageBitrate;
+  const abps=a?(await a.computePacketStats()).averageBitrate:0;
+  const x={vbps,abps,pcm,deaf,fps,id:++uid,file,vt,at:a,dur,lo,hi,first,s:0,k:first,vol:1,peak:hi.reduce((m,v,i)=>Math.max(m,v,-lo[i]),0),out:dur,cut:null,url:URL.createObjectURL(file),thumb:'',
     vc:await vt.getDecoderConfig(),ac:a&&await a.getDecoderConfig(),rot:await vt.getRotation(),
     w:await vt.getDisplayWidth(),h:await vt.getDisplayHeight(),
     in0(){return reenc?Math.max(this.s,this.first):this.k}};
@@ -1558,9 +1563,17 @@ function readouts(){
   $('zoomSpan').textContent=C.length?fmtSpan(span):'—';
   $('vidMode').textContent=reenc?'Re-encode (slow)':trans()!=='none'?'Copy, re-encode joints only':'Stream copy (no re-encode)';
   $('audMode').textContent=C.length&&audioCopy()?'Copy (no re-encode)':'Re-encode';
-  const video=reenc?+$('br').value*1e6*kept()/8:C.reduce((s,x)=>s+x.file.size*lenOf(x)/x.dur,0);
-  const extra=reenc?320000*kept()/8:0;
-  $('size').textContent=C.length?'≈ '+fmtSize((video+extra)*1.01):'—';
+  const copyA=C.length>0&&audioCopy(), wav=$('fmt').value==='wav', len=kept(), s0=C.find(x=>x.ac);
+  $('abrBox').hidden=!C.length||copyA||wav;
+  const t=reenc&&C.length?trialKey():null, real=t&&trials.get(t.key);
+  if(t&&!real){clearTimeout(trialTimer);trialTimer=setTimeout(trial,600)}
+  $('resBox').hidden=$('vcBox').hidden=!reenc; if(reenc&&C.length)codecs();
+  const over=real&&real>t.br*1.3; $('warnBr').hidden=!over;
+  if(over)$('warnBr').textContent=`This encoder does not go down to ${$('br').value} Mbit/s at ${t.w}×${t.h}: a trial gave about ${(real/1e6).toFixed(1)} Mbit/s. For a smaller file choose a lower resolution or another codec.`;
+  const video=reenc?(real||+$('br').value*1e6)*len/8:C.reduce((s,x)=>s+x.vbps*lenOf(x)/8,0);
+  const audio=!s0?0:copyA?C.reduce((s,x)=>s+x.abps*lenOf(x)/8,0):wav?(s0.ac.sampleRate||48000)*Math.min(2,s0.ac.numberOfChannels||2)*2*len:+$('abr').value*1000*len/8;
+  $('size').textContent=C.length?'≈ '+fmtSize((video+audio)*1.01):'—';
+  if(reenc&&C.length&&!real)$('size').textContent='measuring…';
 }
 function goTo(t){
   if(!C.length)return; c=Math.max(0,Math.min(total()-.001,t)); const [i,l]=at(c), x=C[i];
@@ -1642,7 +1655,7 @@ $('sp1').onclick=()=>{$('spd').value=SPEEDS.indexOf(1);$('spd').oninput()};
 $('eng').onchange=()=>{$('r2o').hidden=$('eng').value!=='2';$('r3o').hidden=$('eng').value!=='3'};
 $('re').onchange=()=>{userRe=$('re').checked;refresh();info()};
 $('afade').onchange=$('tr').onchange=$('fast').onchange=$('trd').onchange=()=>{stop();refresh();info()};
-$('br').oninput=readouts;$('fmt').onchange=readouts;
+$('br').oninput=readouts;$('res').onchange=$('vc').onchange=readouts;$('abr').onchange=readouts;$('fmt').onchange=readouts;
 
 function stop(){token++;playing=false;prev=false;nodes.forEach(n=>{try{n.stop()}catch{}});nodes=[];vid.pause();vid.muted=false;vid.playbackRate=1;setPlayBtn(false)}
 async function play(){
@@ -1690,25 +1703,56 @@ async function clipPcm(x,S,sr,nc,gain){
   const o=await off.startRendering();
   return Array.from({length:nc},(_,j)=>o.getChannelData(j).map(v=>Math.max(-1,Math.min(1,v))));
 }
+const outSize=()=>{const x=main(), k=Math.min(1,(+$('res').value||1e9)/Math.min(x.w,x.h));return [Math.round(x.w*k/2)*2,Math.round(x.h*k/2)*2]};
+const pickCodec=(w,h,br)=>M.getFirstEncodableVideoCodec([$('vc').value,'avc','vp9','av1'],{width:w,height:h,bitrate:br});
+let checked='';
+async function codecs(){ // grey out what this browser cannot encode at the output size
+  const [w,h]=outSize(); if(checked===w+'x'+h)return; checked=w+'x'+h;
+  for(const o of $('vc').options){const ok=await M.canEncodeVideo(o.value,{width:w,height:h,bitrate:2e6}).catch(()=>false);
+    o.disabled=!ok;o.textContent=o.dataset.n+(ok?'':' (not available here)')}
+  if($('vc').selectedOptions[0].disabled){const o=[...$('vc').options].find(o=>!o.disabled);if(o){$('vc').value=o.value;readouts()}}
+}
+// one definition of the encoder for both the export and the trial run
+async function videoSource(codec,w,h,bitrate,framerate){
+  const cbr=await M.canEncodeVideo(codec,{width:w,height:h,bitrate,bitrateMode:'constant'});
+  return new M.VideoSampleSource({codec,bitrate,keyFrameInterval:2,...(cbr?{bitrateMode:'constant'}:{}),onEncoderConfig:c=>{c.framerate=framerate}});
+}
+// phone encoders may ignore a low bitrate, so the estimate comes from really encoding about 2 s
+const trials=new Map(); let trialTimer=0, trialRunning=false;
+function trialKey(){const [w,h]=outSize(), x=C.reduce((m,y)=>lenOf(y)>lenOf(m)?y:m,C[0]);return {x,w,h,br:Math.round(+$('br').value*1e6),key:[x.id,w,h,$('br').value,$('vc').value].join()}}
+async function trial(){
+  if(!C.length||!reenc)return; if(busy||trialRunning){trialTimer=setTimeout(trial,700);return}
+  const {x,w,h,br,key}=trialKey(); if(trials.has(key)||!(br>0))return; trialRunning=true;
+  try{
+    const codec=await pickCodec(w,h,br), out=new M.Output({format:new M.Mp4OutputFormat(),target:new M.BufferTarget()});
+    const src=await videoSource(codec,w,h,br,x.fps); out.addVideoTrack(src); await out.start();
+    const from=x.in0()+Math.max(0,lenOf(x)/2-1), cv=new OffscreenCanvas(w,h), g=cv.getContext('2d'); let n=0;
+    for await(const s of new M.VideoSampleSink(x.vt).samples(from,from+2)){
+      s.drawWithFit(g,{fit:'contain',rotation:rotOf(x)});s.close();
+      const f=new M.VideoSample(cv,{timestamp:n/x.fps,duration:1/x.fps});await src.add(f);f.close();n++}
+    await out.finalize(); trials.set(key,out.target.buffer.byteLength*8/(n/x.fps));
+  }catch(e){console.warn('trial encode:',e.message);trials.set(key,br)}
+  trialRunning=false; readouts();
+}
 async function runExport(){
   if(!C.length||busy||(!reenc&&diff().length))return;stop();lock(true);say('Preparing export…','neutral',0);
   try{
     const S=speed(),gain=+$('gm').value,copyA=audioCopy(),anyA=C.some(x=>x.at),a0=C.find(x=>x.at);
     let fmt=$('fmt').value; if(fmt==='orig')fmt=copyA?await C[0].at.getCodec():'opus';
-    const sr=fmt==='opus'?48000:a0?.ac.sampleRate||48000, nc=Math.min(2,a0?.ac.numberOfChannels||2);
+    const sr=fmt==='opus'?48000:a0?.ac.sampleRate||48000, nc=$('abr').value==='32'&&$('fmt').value!=='wav'?1:Math.min(2,a0?.ac.numberOfChannels||2);
     const wav=fmt==='wav'||String(fmt).startsWith('pcm');
     let vcodec=await C[0].vt.getCodec();
-    const W=main().w&~1,H=main().h&~1,br=Math.round(+$('br').value*1e6);
-    if(reenc){vcodec=await M.getFirstEncodableVideoCodec(['avc','vp9','av1'],{width:W,height:H,bitrate:br});if(!vcodec)throw Error('this browser cannot encode video')}
+    const [W,H]=outSize(),br=Math.round(+$('br').value*1e6);
+    if(reenc){vcodec=await pickCodec(W,H,br);if(!vcodec)throw Error('this browser cannot encode video')}
     const out=new M.Output({format:wav?new M.MovOutputFormat():new M.Mp4OutputFormat(),target:new M.BufferTarget()});
-    const vs=reenc?new M.VideoSampleSource({codec:vcodec,bitrate:br,keyFrameInterval:2}):new M.EncodedVideoPacketSource(vcodec);
+    const vs=reenc?await videoSource(vcodec,W,H,br,Math.max(...C.map(x=>x.fps))*Math.min(1,S)):new M.EncodedVideoPacketSource(vcodec);
     out.addVideoTrack(vs,reenc?{}:{rotation:rotOf(main())});
     let as=null;
     if(anyA){
       if(copyA)as=new M.EncodedAudioPacketSource(await C[0].at.getCodec());
       else{const codec=fmt==='wav'?'pcm-s16':fmt;
         if(codec==='mp3'&&!(await M.canEncodeAudio('mp3'))){(await import('https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@1.66.7/dist/bundles/mediabunny-mp3-encoder.min.mjs')).registerMp3Encoder()}
-        as=new M.AudioSampleSource({codec,bitrate:320000})}
+        as=new M.AudioSampleSource({codec,bitrate:+$('abr').value*1000})}
       out.addAudioTrack(as);
     }
     await out.start();
